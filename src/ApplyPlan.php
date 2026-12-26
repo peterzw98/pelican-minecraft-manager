@@ -69,7 +69,7 @@ final class ApplyPlan implements ShouldQueue
         }
     }
 
-    private function download(array $file): string
+    public static function download(array $file): string
     {
         $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(15)
             ->withUserAgent('Pelican-MinecraftManager/0.2.0')
@@ -112,7 +112,8 @@ final class ApplyPlan implements ShouldQueue
         $row = $this->row()->firstOrFail();
         $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
         $server = $this->recheck($plan);
-        if ($plan['expires'] < time() || $plan['before'] !== Operations::inventory($server->uuid)) {
+        if ($plan['expires'] < time() || $plan['before'] !== Operations::inventory($server->uuid)
+            || ($plan['packBefore'] ?? null) !== Operations::installedPack($server->uuid)) {
             throw new RuntimeException('Expired');
         }
         $fs = app(DaemonFileRepository::class)->setServer($server);
@@ -132,8 +133,11 @@ final class ApplyPlan implements ShouldQueue
         $stage = $moves = $remove = [];
         foreach ($plan['after'] as $id => $file) {
             $old = $plan['before'][$id] ?? null;
-            if ($old === $file) {
+            if ($old && Plan::filename($old) === Plan::filename($file) && $old['hash'] === $file['hash']) {
                 continue;
+            }
+            if ($old && $old['version'] === $file['version'] && $old['hash'] !== $file['hash']) {
+                throw new RuntimeException('Published file changed under the same release');
             }
             if ($old && $old['version'] === $file['version']) {
                 $from = Plan::filename($old);
@@ -149,7 +153,7 @@ final class ApplyPlan implements ShouldQueue
             }
         }
         $this->phase('download');
-        $payloads = array_map(fn ($file) => $this->download($file), $stage);
+        $payloads = array_map(fn ($file) => self::download($file), $stage);
         $this->recheck($plan);
         $this->verify($fs, $plan['before']);
         $this->phase('writing');

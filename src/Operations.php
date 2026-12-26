@@ -56,14 +56,73 @@ final class Operations
             $server->node_id, $server->image, $server->startup]));
     }
 
-    public static function inventory(string $uuid): array
+    private static function lastPlan(string $uuid): array
     {
         $row = DB::table('mm_operations')->where('server', $uuid)->where('state', 'done')->latest('id')->first();
 
-        return $row ? json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR)['after'] : [];
+        return $row ? json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR) : [];
+    }
+
+    public static function inventory(string $uuid): array
+    {
+        return self::lastPlan($uuid)['after'] ?? [];
+    }
+
+    public static function installedPack(string $uuid): ?array
+    {
+        return self::lastPlan($uuid)['packAfter'] ?? null;
+    }
+
+    public static function packPreview(Server $server, User $user, string $reference): array
+    {
+        $plan = self::basePlan($server, $user, 'pack');
+        $catalog = app(Modrinth::class);
+        if (!preg_match('/\A[A-Za-z0-9][A-Za-z0-9_-]{1,63}\z/', $reference)) {
+            throw new DomainException('Bitte Modrinth-Projektnamen aus der URL oder Projekt-ID eingeben.');
+        }
+        $project = $catalog->get("project/$reference", []);
+        $packAfter = Pack::resolve($catalog, $project['id'] ?? '', $plan['game']);
+        $packBefore = self::installedPack($server->uuid);
+        $before = self::inventory($server->uuid);
+        $after = Pack::merge($before, $packBefore, $packAfter);
+        unset($packAfter['files']);
+
+        return $plan + compact('before', 'after', 'packBefore', 'packAfter');
+    }
+
+    public static function removePackPreview(Server $server, User $user): array
+    {
+        $plan = self::basePlan($server, $user, 'pack');
+        $packBefore = self::installedPack($server->uuid);
+        if (!$packBefore) {
+            throw new DomainException('Auf diesem Server ist kein Pack installiert.');
+        }
+        $before = self::inventory($server->uuid);
+        $after = array_diff_key($before, array_flip($packBefore['members']));
+        Plan::validate($after);
+
+        return $plan + compact('before', 'after', 'packBefore') + ['packAfter'=>null];
     }
 
     public static function preview(Server $server, User $user, string $action, string $id): array
+    {
+        $plan = self::basePlan($server, $user, $action);
+        $game = $plan['game'];
+        $packBefore = $packAfter = self::installedPack($server->uuid);
+        $before = self::inventory($server->uuid);
+        $after = Plan::change($before, $action, $id,
+            fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game));
+
+        foreach ($packBefore['members'] ?? [] as $member) {
+            if (($after[$member] ?? null) !== ($before[$member] ?? null)) {
+                throw new DomainException('Dieses Plugin wird über Modpacks verwaltet.');
+            }
+        }
+
+        return $plan + compact('before', 'after', 'packBefore', 'packAfter');
+    }
+
+    private static function basePlan(Server $server, User $user, string $action): array
     {
         $game = self::game($server);
         if (!$game || !self::permitted($server, $user)) {
@@ -72,11 +131,8 @@ final class Operations
         $plan = ['request'=>(string) Str::uuid(), 'server'=>$server->uuid, 'actor'=>$user->id,
             'game'=>$game, 'profile'=>self::profile($server), 'expires'=>time()+600, 'action'=>$action];
         self::guard($server, $user, $plan);
-        $before = self::inventory($server->uuid);
-        $after = Plan::change($before, $action, $id,
-            fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game));
 
-        return $plan + compact('before', 'after');
+        return $plan;
     }
 
     public static function submit(Server $server, User $user, array $plan, bool $backup): void
@@ -89,12 +145,13 @@ final class Operations
                 return;
             }
             if ($plan['expires'] < time() || $plan['before'] !== self::inventory($uuid)
+                || ($plan['packBefore'] ?? null) !== self::installedPack($uuid)
                 || DB::table('mm_operations')->where('active', $uuid)->exists()) {
                 throw new DomainException('Auftrag gesperrt oder Vorschau veraltet. Bitte erneut prüfen.');
             }
             $id = DB::table('mm_operations')->insertGetId([
                 'request'=>$plan['request'], 'actor'=>$plan['actor'], 'server'=>$uuid, 'active'=>$uuid,
-                'state'=>'queued', 'plan'=>json_encode($plan + ['save'=>$backup], JSON_THROW_ON_ERROR),
+                'state'=>'queued', 'plan'=>json_encode($plan + ['save'=>$backup || $plan['action'] === 'pack'], JSON_THROW_ON_ERROR),
                 'created_at'=>now(), 'updated_at'=>now(),
             ]);
             dispatch(new ApplyPlan($id))->beforeCommit();

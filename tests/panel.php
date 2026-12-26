@@ -16,6 +16,11 @@ require __DIR__.'/run.php';
 try {
     Filament::setCurrentPanel(Filament::getPanel('server'));
     check(in_array(Minecraft::class, Filament::getCurrentPanel()->getPages(), true), 'page registered');
+    foreach ([\MinecraftManager\Filament\Server\Pages\Overview::class,
+        \MinecraftManager\Filament\Server\Pages\Software::class,
+        \MinecraftManager\Filament\Server\Pages\Modpacks::class] as $entry) {
+        check(in_array($entry, Filament::getCurrentPanel()->getPages(), true), 'page registered '.$entry);
+    }
     check(!in_array(Minecraft::class, Filament::getPanel('admin')->getPages(), true), 'admin unchanged');
 
     $owner = (new User)->forceFill(['id'=>71]);
@@ -93,6 +98,9 @@ try {
     } catch (Symfony\Component\HttpKernel\Exception\HttpException $exception) {
         check($exception->getStatusCode() === 403, 'permission rechecked before action');
     }
+    auth()->setUser($owner);
+    check(str_contains(Livewire\Livewire::mount(\MinecraftManager\Filament\Server\Pages\Overview::class), 'Pluginverwaltung'), 'dashboard links');
+    check(str_contains(Livewire\Livewire::mount(\MinecraftManager\Filament\Server\Pages\Modpacks::class), 'Pack prüfen'), 'modpack form rendered');
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n".$e->getFile().':'.$e->getLine()."\n".substr($e->getTraceAsString(), 0, 900)."\n");

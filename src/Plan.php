@@ -98,6 +98,16 @@ final class Plan
             throw new DomainException('Aktion nicht verfügbar.');
         }
 
+        if ($before === $after) {
+            throw new DomainException('Keine Änderung.');
+        }
+        self::validate($after);
+
+        return $after;
+    }
+
+    public static function validate(array $after): void
+    {
         $visited = [];
         $visit = function ($key) use (&$visit, &$visited, $after) {
             if (isset($visited[$key])) {
@@ -125,11 +135,9 @@ final class Plan
         foreach (array_keys($after) as $key) {
             $visit($key);
         }
-        if ($before === $after || array_sum(array_column($after, 'size')) > 33554432) {
-            throw new DomainException('Keine Änderung oder mehr als 32 MiB Gesamtgröße.');
+        if (count($after) > 8 || array_sum(array_column($after, 'size')) > 33554432) {
+            throw new DomainException('Maximal acht Plugins und 32 MiB Gesamtgröße.');
         }
-
-        return $after;
     }
 
     public static function filename(array $file): string

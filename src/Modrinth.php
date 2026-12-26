@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class Modrinth
 {
-    private function get(string $path, array $params): array
+    public function get(string $path, array $params): array
     {
         $key = 'mm:v2:'.hash('sha256', serialize([$path, $params]));
 
@@ -18,7 +18,7 @@ final class Modrinth
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent('Pelican-MinecraftManager/0.2.0')
+            $response = Http::withUserAgent('Pelican-MinecraftManager/0.3.0')
                 ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(4)
                 ->get('https://api.modrinth.com/v2/'.$path, $params);
 

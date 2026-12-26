@@ -11,6 +11,6 @@ podman run --rm --network none --entrypoint sh \
         cp -r /mm/database /mm/src /mm/resources /mm/config /mm/plugin.json plugins/minecraft-manager/
         php artisan p:plugin:install minecraft-manager
         php artisan p:plugin:list
-        php artisan route:list --path=minecraft-manager
+        php artisan route:list --path=server/
         php /mm/tests/panel.php
     '

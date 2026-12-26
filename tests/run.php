@@ -70,3 +70,22 @@ $off = Plan::change($both, 'disable', 'abc12345', $resolve);
 check(Plan::filename($off['abc12345']) === 'mm-abc12345-correct1.jar.disabled', 'disabled path');
 check(Plan::change($off, 'enable', 'abc12345', $resolve) === $both, 'reactivation');
 check(Plan::change($both, 'remove', 'abc12345', $resolve) === ['library1'=>$lib], 'library retained');
+
+require_once __DIR__.'/../src/Pack.php';
+use MinecraftManager\Pack;
+
+$packIndex = [
+    'formatVersion'=>1, 'game'=>'minecraft', 'dependencies'=>['minecraft'=>'1.21.4'],
+    'files'=>[[
+        'path'=>'plugins/demo.jar', 'downloads'=>[$plugin['url']],
+        'fileSize'=>$plugin['size'], 'hashes'=>['sha512'=>$plugin['hash']],
+    ]],
+];
+check(Pack::index($packIndex, '1.21.4')['abc12345']['pin'] === 'correct1', 'pack file pinned');
+rejects(fn () => Pack::index(['dependencies'=>['minecraft'=>'1.21.4','fabric-loader'=>'0.16']] + $packIndex, '1.21.4'), 'requires loader');
+rejects(fn () => Pack::index($packIndex, '1.21.3'), 'pack requires exact MC');
+$next = ['id'=>'packabcd','version'=>'version2','files'=>['abc12345'=>$plugin,'library1'=>$lib]];
+$old = ['id'=>'packabcd','version'=>'version1','members'=>['abc12345','library1']];
+check(Pack::merge($both, $old, $next) === $both, 'pack metadata-only update');
+rejects(fn () => Pack::merge($both, null, $next), 'pack ownership collision');
+rejects(fn () => Pack::merge($both, ['version'=>'version2'] + $old, $next), 'pack already current');

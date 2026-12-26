@@ -22,7 +22,11 @@ use Throwable;
 class Minecraft extends Page
 {
     protected static string|\BackedEnum|null $navigationIcon = 'tabler-packages';
-    protected static ?string $slug = 'minecraft-manager';
+    protected static ?string $slug = 'pluginverwaltung';
+    protected static ?string $navigationLabel = 'Pluginverwaltung';
+    protected static ?string $title = 'Pluginverwaltung';
+    protected static ?int $navigationSort = 20;
+    protected static string|\UnitEnum|null $navigationGroup = 'Spielverwaltung';
     protected string $view = 'minecraft-manager::minecraft';
 
     public string $query = '';
@@ -40,7 +44,7 @@ class Minecraft extends Page
             && parent::canAccess();
     }
 
-    private function server(): Server
+    protected function server(): Server
     {
         abort_unless(static::canAccess(), 403);
 
@@ -157,6 +161,8 @@ class Minecraft extends Page
         $inventory = $lab ? Operations::inventory($server->uuid) : [];
         $last = $lab ? DB::table('mm_operations')->where('server', $server->uuid)->latest('id')->first() : null;
 
-        return compact('lab', 'inventory', 'last', 'server', 'game', 'links', 'jars', 'result');
+        $packMembers = $lab ? (Operations::installedPack($server->uuid)['members'] ?? []) : [];
+
+        return compact('packMembers', 'lab', 'inventory', 'last', 'server', 'game', 'links', 'jars', 'result');
     }
 }

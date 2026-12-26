@@ -2,7 +2,7 @@
     "id": "minecraft-manager",
     "name": "Minecraft Manager",
     "author": "Minecraft Manager Contributors",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Paper und Modrinth mit optionalem isoliertem Testbetrieb",
     "category": "plugin",
     "namespace": "MinecraftManager",

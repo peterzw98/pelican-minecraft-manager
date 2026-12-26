@@ -14,34 +14,19 @@
         <x-slot name="heading">Verwaltete Plugins</x-slot>
         <p>Nur auf dem gestoppten Testserver. Während der Änderung keine Dateien bearbeiten und den Server nicht starten.</p>
         @if ($last)
-            <div role="status" @if ($last->active && $last->state !== 'blocked') wire:poll.4s @endif>
-                Auftrag #{{ $last->id }} · {{ match ($last->state) {
-                    'queued' => 'Wartet auf den Worker',
-                    'checking' => 'Prüfe Server und Dateien',
-                    'backup' => 'Sicherung läuft',
-                    'download' => 'Prüfe Downloads',
-                    'writing' => 'Übertrage Dateien',
-                    'reverted' => 'Vorheriger Dateistand bestätigt.',
-                    'done' => 'Dateien geprüft. Starttest steht aus.',
-                    'blocked' => 'Änderung unterbrochen. Gesperrt bis zur manuellen Prüfung.',
-                    'failed-backup' => 'Sicherung fehlgeschlagen oder noch nicht fertig. Bitte Backups prüfen.',
-                    'failed-download' => 'Download oder Prüfsumme fehlgeschlagen.',
-                    default => 'Abgebrochen. Prüfe Serverstatus, Rechte und fremde JAR-Dateien.',
-                } }}
-                @if ($last->state === 'blocked')
-                    <x-filament::button color="gray" wire:click="reconcile({{ $last->id }})">Nach Reparatur erneut prüfen</x-filament::button>
-                @endif
-            </div>
+            @include('minecraft-manager::operation-status')
         @endif
         @foreach ($inventory as $entry)
             <div class="mt-4 flex flex-wrap items-center gap-3">
                 <strong>{{ $entry['title'] }} · {{ $entry['number'] }}</strong>
                 {{ $entry['enabled'] ? 'Aktiviert' : 'Deaktiviert' }}
-                @unless ($last?->active)
+                @if (in_array($entry['id'], $packMembers, true))
+                    <span>Über Modpacks verwaltet</span>
+                @elseif (!$last?->active)
                     <x-filament::button color="gray" wire:click="preview('{{ $entry['enabled'] ? 'disable' : 'enable' }}', '{{ $entry['id'] }}')">{{ $entry['enabled'] ? 'Deaktivieren' : 'Aktivieren' }}</x-filament::button>
                     <x-filament::button color="gray" wire:click="preview('install', '{{ $entry['id'] }}')">Update prüfen</x-filament::button>
                     <x-filament::button color="danger" wire:click="preview('remove', '{{ $entry['id'] }}')">Entfernen</x-filament::button>
-                @endunless
+                @endif
             </div>
         @endforeach
         @error('plan') <p role="alert">{{ $message }}</p> @enderror

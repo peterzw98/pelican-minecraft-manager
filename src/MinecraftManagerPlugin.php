@@ -2,6 +2,10 @@
 
 namespace MinecraftManager;
 
+use App\Enums\ConsoleWidgetPosition;
+use App\Filament\Server\Pages\Console;
+use MinecraftManager\Filament\Server\Pages\{Overview, Software, Modpacks};
+use MinecraftManager\Filament\Server\Widgets\MinecraftLinks;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use MinecraftManager\Filament\Server\Pages\Minecraft;
@@ -16,7 +20,8 @@ final class MinecraftManagerPlugin implements Plugin
     public function register(Panel $panel): void
     {
         if ($panel->getId() === 'server') {
-            $panel->pages([Minecraft::class]);
+            $panel->pages([Overview::class, Software::class, Minecraft::class, Modpacks::class]);
+            Console::registerCustomWidgets(ConsoleWidgetPosition::AboveConsole, [MinecraftLinks::class]);
         }
     }
 

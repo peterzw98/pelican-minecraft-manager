@@ -38,7 +38,7 @@ final class Download
         });
     }
 
-    private static function request(string $url, int $from, int $to, ?string $file = null): string
+    public static function request(string $url, int $from, int $to, ?string $file = null): string
     {
         $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(30)->withUserAgent(Modrinth::AGENT)
             ->withHeaders(['Range' => "bytes=$from-$to"])
@@ -110,7 +110,64 @@ final class Download
     }
 
     /**
-     * Reads the manifest and the list of contents of a remote pack without loading all of it.
+     * Lists a remote archive without loading all of it.
+     *
+     * @return array<string, array{method: int, packed: int, size: int, offset: int}>
+     */
+    public static function directory(string $url, int $size): array
+    {
+        $tail = self::request($url, max(0, $size - 65557), $size - 1);
+        $end = strrpos($tail, "PK\x05\x06");
+        if ($end === false || strlen($tail) < $end + 22) {
+            throw new DomainException('Das Archiv ist ungültig.');
+        }
+        ['count' => $count, 'length' => $length, 'start' => $start] = unpack('vcount/Vlength/Vstart', $tail, $end + 10);
+        if ($count > 20000 || $length > 8388608 || $length < 46 || $start + $length > $size) {
+            throw new DomainException('Das Archiv enthält zu viele Dateien.');
+        }
+        $directory = self::request($url, $start, $start + $length - 1);
+        $entries = [];
+        for ($at = 0, $i = 0; $i < $count; $i++) {
+            if (substr($directory, $at, 4) !== "PK\x01\x02" || strlen($directory) < $at + 46) {
+                throw new DomainException('Das Archiv ist ungültig.');
+            }
+            $entry = unpack('vmethod/x8/Vpacked/Vsize/vname/vextra/vcomment/x8/Voffset', $directory, $at + 10);
+            $name = substr($directory, $at + 46, $entry['name']);
+            $entries[$name] = self::large($entry, substr($directory, $at + 46 + $entry['name'], $entry['extra']));
+            $at += 46 + $entry['name'] + $entry['extra'] + $entry['comment'];
+        }
+
+        return $entries;
+    }
+
+    /** One file from a remote archive, or null if it is damaged or larger than the limit. */
+    public static function read(string $url, int $size, array $entry, int $limit): ?string
+    {
+        if ($entry['size'] > $limit || $entry['packed'] > $limit || $entry['offset'] >= $size) {
+            return null;
+        }
+
+        return self::unpacked(self::request($url, $entry['offset'], min($size, $entry['offset'] + 30 + 1024 + $entry['packed']) - 1), $entry, $limit);
+    }
+
+    /** @param  string  $local  Part of the archive that starts with this entry */
+    public static function unpacked(string $local, array $entry, int $limit): ?string
+    {
+        if (strlen($local) < 30) {
+            return null;
+        }
+        $header = unpack('vname/vextra', $local, 26);
+        $body = substr($local, 30 + $header['name'] + $header['extra'], $entry['packed']);
+        if (strlen($body) !== $entry['packed']) {
+            return null;
+        }
+        $text = $entry['method'] === 8 ? @gzinflate($body, $limit) : $body;
+
+        return is_string($text) ? $text : null;
+    }
+
+    /**
+     * Reads the manifest and the list of contents of a remote pack.
      * The complete archive is verified against its checksum before anything is installed.
      *
      * @param  ?string  $index  Name of the manifest, null for an archive without one
@@ -118,42 +175,12 @@ final class Download
      */
     public static function contents(string $url, int $size, ?string $index = 'modrinth.index.json'): array
     {
-        $tail = self::request($url, max(0, $size - 65557), $size - 1);
-        $end = strrpos($tail, "PK\x05\x06");
-        if ($end === false || strlen($tail) < $end + 22) {
-            throw new DomainException('Das Pack-Archiv ist ungültig.');
-        }
-        ['count' => $count, 'length' => $length, 'start' => $start] = unpack('vcount/Vlength/Vstart', $tail, $end + 10);
-        if ($count > 20000 || $length > 8388608 || $length < 46 || $start + $length > $size) {
-            throw new DomainException('Das Pack-Archiv enthält zu viele Dateien.');
-        }
-        $directory = self::request($url, $start, $start + $length - 1);
-        $entries = $found = [];
-        for ($at = 0, $i = 0; $i < $count; $i++) {
-            if (substr($directory, $at, 4) !== "PK\x01\x02" || strlen($directory) < $at + 46) {
-                throw new DomainException('Das Pack-Archiv ist ungültig.');
-            }
-            $entry = unpack('vmethod/x8/Vpacked/Vsize/vname/vextra/vcomment/x8/Voffset', $directory, $at + 10);
-            $name = substr($directory, $at + 46, $entry['name']);
-            $entry = self::large($entry, substr($directory, $at + 46 + $entry['name'], $entry['extra']));
-            $at += 46 + $entry['name'] + $entry['extra'] + $entry['comment'];
-            if ($name === $index) {
-                $found = $entry;
-            } elseif (!str_ends_with($name, '/')) {
-                $entries[$name] = $entry['size'];
-            }
-        }
+        $all = self::directory($url, $size);
+        $entries = array_map(fn ($entry) => $entry['size'], array_filter($all, fn ($name) => $name !== $index && !str_ends_with($name, '/'), ARRAY_FILTER_USE_KEY));
         if ($index === null) {
             return ['manifest' => [], 'entries' => $entries];
         }
-        if (!$found || $found['size'] > 4194304 || $found['packed'] > 4194304) {
-            throw new DomainException('Das Pack enthält kein gültiges Manifest.');
-        }
-        $local = self::request($url, $found['offset'], min($size, $found['offset'] + 30 + 1024 + $found['packed']) - 1);
-        $header = unpack('vname/vextra', $local, 26);
-        $body = substr($local, 30 + $header['name'] + $header['extra'], $found['packed']);
-        $json = $found['method'] === 8 ? @gzinflate($body, 4194304) : $body;
-        $manifest = is_string($json) ? json_decode($json, true) : null;
+        $manifest = isset($all[$index]) ? json_decode(self::read($url, $size, $all[$index], 4194304) ?? '', true) : null;
         if (!is_array($manifest)) {
             throw new DomainException('Das Pack enthält kein gültiges Manifest.');
         }

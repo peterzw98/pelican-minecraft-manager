@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
 
-**Version 0.9.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 0.9.1** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
 
 ## Installation
 
@@ -69,6 +69,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
 - Heruntergeladen wird nur von den Servern von Modrinth und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, CurseForge nur das schwächere SHA-1.
+- Plugins und Mods, die eine neuere Java-Version als die des Servers brauchen, werden vor der Installation abgelehnt. Die Kataloge nennen sie nicht, deshalb liest das Plugin sie aus der Datei. Nicht geprüft werden Mods innerhalb eines Modpacks, Archive mit mehr als 20000 Dateien und Server, deren Docker-Image die Java-Version nicht im Namen trägt.
 - Braucht eine Mod eine Bibliothek, die schon aus dem anderen Katalog installiert ist, wird diese verwendet. Dieselbe Mod aus beiden Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
 - Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Bleibt dadurch ein Ordner zurück, den das Plugin nicht kennt, lehnt es einen Softwarewechsel ab, bis der Ordner gelöscht oder verschoben ist. Wurde eine JAR-Datei verändert, bricht die Änderung ab.

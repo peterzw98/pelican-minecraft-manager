@@ -28,6 +28,7 @@ $files = array_map(fn ($name) => ['name'=>$name, 'file'=>true, 'symlink'=>false]
 $files[] = ['name'=>'link.jar', 'file'=>true, 'symlink'=>true];
 check(Paper::jars($files) === ['a.JAR','b.jar'], 'directory filter');
 
+require_once __DIR__.'/../src/Java.php';
 require_once __DIR__.'/../src/CurseForge.php';
 require_once __DIR__.'/../src/Plan.php';
 use MinecraftManager\Plan;
@@ -84,6 +85,9 @@ rejects(fn () => Plan::change($both, 'install', 'abc12345', $resolve), 'already 
 rejects(fn () => Plan::change([], 'install', 'abc12345', fn () => ['requires'=>['abc12345'=>null]] + $plugin), 'cycle');
 rejects(fn () => Plan::change(['clash003'=>['id'=>'clash003'] + $lib], 'install', 'abc12345', $resolve), 'conflict');
 $off = Plan::change($both, 'disable', 'abc12345', $resolve);
+foreach (['ghcr.io/pelican-eggs/yolks:java_21'=>21, 'ghcr.io/x/yolks:java_8'=>8, 'ghcr.io/x/yolks:java_21_graalvm'=>21, 'eclipse-temurin:25-jre'=>25, 'own:latest'=>null] as $image=>$java) {
+    check(MinecraftManager\Java::version($image) === $java, "Java of $image");
+}
 check(Plan::filename($off['abc12345']) === 'mm-abc12345-correct1.jar.disabled', 'disabled path');
 check(Plan::change($off, 'enable', 'abc12345', $resolve) === $both, 'reactivation');
 check(Plan::change($both, 'remove', 'abc12345', $resolve) === ['library1'=>$lib], 'library retained');

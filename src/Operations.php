@@ -89,6 +89,7 @@ final class Operations
             fn ($key, $pin) => self::resolve($key, $pin, $plan['game'], $loader));
         self::rejectDuplicates($server, $before, $after);
         self::checkSpace($server, array_sum(array_column($after, 'size')) - array_sum(array_column($before, 'size')));
+        Java::check(array_filter($after, fn ($file, $key) => $file !== ($before[$key] ?? null), ARRAY_FILTER_USE_BOTH), $server->image, $loader);
 
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter');
     }

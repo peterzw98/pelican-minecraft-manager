@@ -209,6 +209,7 @@ final class LoaderPack
             if ($game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
                 $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build);
                 $after = $game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind);
+                Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'], true);
             }
             Operations::checkSpace($server, array_sum(array_column($loaderAfter['files'], 'size')) - array_sum(array_column($loaderBefore['files'] ?? [], 'size')));
         }

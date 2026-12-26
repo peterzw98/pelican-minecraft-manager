@@ -134,3 +134,15 @@ Geprüft am 26.12.2026 über den Spiegel `api.curse.tools`, ohne eigenen Schlüs
 Vorschau für jeweils zwölf beliebte CurseForge-Packs: Forge 7, NeoForge 6, Fabric 3. Gründe der übrigen: kein Serverpaket, Serverpaket ohne Mods, Download vom Autor gesperrt oder Minecraft 1.12.2.
 
 Dabei gefunden und behoben: Archive mit Größenangaben im Zip64-Format galten als ungültig. Serverpakete, die nur einen Nachlader enthalten, galten als vollständig. Der Änderungsvorschlag großer Packs überschritt die Grenze von Livewire und liegt jetzt auf dem Server. Nach dem Entfernen eines Packs blieben leere Ordner zurück, die einen späteren Softwarewechsel verhinderten.
+
+## Ergänzung zu 0.9.1
+
+Geprüft am 26.12.2026 (UTC). WorldEdit 7.4.6 von CurseForge ließ sich unter 0.9.0 auf Paper 1.21.8 mit Java 21 installieren, wurde beim Start aber nicht geladen, weil es Java 25 braucht.
+
+| Ablauf | Ergebnis |
+|---|---|
+| WorldEdit und WorldGuard (braucht WorldEdit) mit Java 21 | Vor Backup und Download abgelehnt, die Meldung nennt beide Java-Versionen. |
+| VeinMiner Enchantment von Modrinth mit Java 21 | Ebenso abgelehnt. |
+| WorldEdit mit Java 25 | Installiert und beim Start geladen. |
+| Wechsel auf Paper 1.21.10 mit installiertem WorldEdit | Abgelehnt, weil der Server danach mit Java 21 liefe. |
+| Beliebte Plugins und Mods aus beiden Katalogen | 44 Dateien für Paper, Fabric, Forge und NeoForge gelesen, jeweils in höchstens 0,9 Sekunden. Zu neu waren nur WorldEdit und VeinMiner Enchantment. |

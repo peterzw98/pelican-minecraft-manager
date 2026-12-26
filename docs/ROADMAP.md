@@ -1,6 +1,6 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 26.12.2026, Version 0.9.0
+## Stand am 26.12.2026, Version 0.9.1
 
 | Phase | Stand | Was fehlt |
 |---|---|---|

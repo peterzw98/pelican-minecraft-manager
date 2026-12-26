@@ -21,6 +21,7 @@
 | 15 | SHA-1 für CurseForge (0.9.0) | CurseForge veröffentlicht nichts Stärkeres. Dateien kommen nur per HTTPS von den Servern von CurseForge. Bei Modrinth bleibt SHA-512 Pflicht. |
 | 16 | CurseForge-Packs nur als Serverpaket (0.9.0) | Das Clientpack nennt weder Prüfsummen noch, welche Mods auf den Server gehören. Minecraft- und Loader-Version stammen aus dem Manifest des Clientpacks. |
 | 17 | Ausnahme zu Nr. 05 für CurseForge (0.9.0) | Es gibt dort keine verlässliche Angabe zur Serverunterstützung. Als reine Clientdateien markierte Versionen werden abgelehnt, Dateien ohne Angabe zugelassen. |
+| 18 | Java-Version aus der Datei lesen (0.9.1) | Weder Modrinth noch CurseForge nennt sie. Bei Plugins und Fabric zählt die Hauptklasse, sonst die häufigste Version der ersten Klassen. Ist nichts erkennbar, wird installiert wie bisher. |
 
 ## Umfang der Freigabe
 

@@ -25,6 +25,7 @@ final class RuntimeSwitch
         $runtime = self::runtime($server, $kind, $game, $build);
         $before = Operations::inventory($server->uuid);
         $after = $game === $plan['game'] || !$before ? $before : Operations::migrate($before, $game, $kind);
+        Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'] ?? '', true);
 
         return $plan + compact('before', 'after', 'runtime') + ['loaderBefore' => null, 'loaderAfter' => null, 'previous' => self::snapshot($server)];
     }

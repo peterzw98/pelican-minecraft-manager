@@ -7,7 +7,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Http;
 use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
 use Livewire\Livewire;
-use MinecraftManager\{CurseForge, Download, Modrinth};
+use MinecraftManager\{CurseForge, Download, Java, Modrinth};
 
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
@@ -241,6 +241,51 @@ try {
         return Http::response(substr($archive, $from, $to - $from + 1), 206);
     }]);
     check(Download::contents('https://cdn.modrinth.com/zip64', strlen($archive), 'manifest.json')['manifest']['minecraft']['version'] === '1.21.1', 'archive with Zip64 sizes');
+    // A Java 21 server must refuse a plugin whose own class needs Java 25, whatever its bundled libraries need.
+    $jar = function (array $files): string {
+        $zip = new ZipArchive;
+        $zip->open($path = tempnam(sys_get_temp_dir(), 'jar'), ZipArchive::OVERWRITE);
+        foreach ($files as $name => $text) {
+            $zip->addFromString($name, $text);
+        }
+        $zip->close();
+        $bytes = file_get_contents($path);
+        unlink($path);
+
+        return $bytes;
+    };
+    $class = fn (int $java) => "\xCA\xFE\xBA\xBE\0\0".pack('n', $java + 44).str_repeat('x', 50);
+    $jars = [
+        'bukkit' => $jar(['lib/A.class'=>$class(8), 'lib/B.class'=>$class(8), 'me/Demo.class'=>$class(25), 'plugin.yml'=>"name: Demo\nmain: me.Demo\n"]),
+        'library' => $jar(['lib/A.class'=>$class(25), 'lib/B.class'=>$class(25), 'me/Demo.class'=>$class(21), 'plugin.yml'=>"main: 'me.Demo'\n"]),
+        'fabric' => $jar(['a/A.class'=>$class(8), 'me/Demo.class'=>$class(25), 'fabric.mod.json'=>'{"entrypoints":{"main":[{"adapter":"x","value":"me.Demo::init"}]}}']),
+        'mixins' => $jar(['a/A.class'=>$class(21), 'fabric.mod.json'=>'{"entrypoints":{"client":["me.Client"]}}']),
+        'forge' => $jar(['META-INF/versions/25/a/A.class'=>$class(25), 'a/A.class'=>$class(17), 'a/B.class'=>$class(21), 'a/C.class'=>$class(21)]),
+        'empty' => $jar(['a.txt'=>'x']),
+        'broken' => str_repeat('x', 100),
+    ];
+    Http::fake(['https://cdn.modrinth.com/jar/*' => function ($request) use ($jars) {
+        [$from, $to] = sscanf($request->header('Range')[0], 'bytes=%d-%d');
+
+        return Http::response(substr($jars[basename($request->url())], $from, $to - $from + 1), 206);
+    }]);
+    $entry = fn (string $name, bool $enabled = true) => ['title'=>'Demo', 'number'=>'7.4', 'enabled'=>$enabled, 'hash'=>sha1($name), 'size'=>strlen($jars[$name]), 'url'=>"https://cdn.modrinth.com/jar/$name"];
+    foreach ([['bukkit', 'paper', 25], ['library', 'paper', 21], ['fabric', 'fabric', 25], ['mixins', 'fabric', 21], ['forge', 'forge', 21], ['forge', 'neoforge', 21], ['empty', 'forge', 0]] as [$name, $loader, $needs]) {
+        check(Java::needs($entry($name), $loader) === $needs, "Java of $name for $loader");
+    }
+    $java21 = 'ghcr.io/pelican-eggs/yolks:java_21';
+    foreach ([false=>'Der Server läuft mit Java 21', true=>'Nach dem Wechsel läuft der Server mit Java 21'] as $switch => $text) {
+        try {
+            Java::check([$entry('bukkit')], $java21, 'paper', (bool) $switch);
+            throw new LogicException('Expected refusal');
+        } catch (DomainException $exception) {
+            check(str_contains($exception->getMessage(), 'Demo braucht in der Version 7.4 Java 25') && str_contains($exception->getMessage(), $text), 'unsuitable Java refused');
+        }
+    }
+    Java::check([$entry('bukkit', false), $entry('library'), $entry('empty'), $entry('broken')], $java21, 'paper');
+    Java::check([$entry('bukkit')], 'ghcr.io/pelican-eggs/yolks:java_25', 'paper');
+    Java::check([$entry('bukkit')], 'example.org/own:latest', 'paper');
+    check(true, 'suitable, disabled and unknown accepted');
     Http::fake(['https://api.curseforge.com/v1/mods/55' => Http::response(['data'=>['id'=>55, 'allowModDistribution'=>false] + $mod])]);
     rejects(fn () => (new CurseForge)->resolve('cf-55', null, '1.21.4', 'paper'), 'author forbids downloads');
     config(['minecraft-manager.curseforge'=>['key'=>'', 'mirror'=>false]]);

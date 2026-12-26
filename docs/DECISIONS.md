@@ -8,7 +8,7 @@
 | 02 | Hybridmodell C mit bestehenden Eggs | Normale JAR-Wechsel bleiben im freigegebenen Profil. Für Spezialfälle gibt es getrennte Profile. Automatische Egg-Importe und privilegierte Wechsel entfallen zunächst. |
 | 03 | Pelican als einzige Verwaltungsinstanz | Filament, bestehende Benutzerrechte, Queue, Cache, Datenbank und Wings-Anbindung nutzen. Versionsabhängigkeiten im Adapter testen. |
 | 04 | Paper und Modrinth als erster Praxistest | Kleiner vollständiger Ablauf mit Abhängigkeiten, Sicherung und Wiederanlauf vor komplexen Installern. |
-| 05 | Kompatibilität nur bei positivem Nachweis | Unklare Releases fehlen im Katalog. Das reduziert die Auswahl und vermeidet falsche Installationsversprechen. |
+| 05 | Kompatibilität nur bei positivem Nachweis | Unklare Releases fehlen im Katalog. Das reduziert die Auswahl und vermeidet falsche Installationsversprechen. Seit 0.5.0 filtert der Katalog nach den Angaben im Modrinth-Suchindex. Das konkrete Release wird erst beim Öffnen des Installationsdialogs geprüft. |
 | 06 | Risikogestufte Sicherung | Reversible Änderungen mit optionaler Sicherung. Bei möglicher Weltänderung erzwingt der Manager ein geprüftes Backup oder blockiert. |
 | 07 | Gespeicherte Inventare zuerst | Ohne zusätzliche Serverkomponente nutzbar. Live-Werte und spezielle Mod-Darstellung später je Quelle qualifizieren. |
 | 08 | GPL-3.0-only als Lizenzvorschlag | Passt zur geplanten offenen Entwicklung und zu möglichen GPLv3-Komponenten. Vor Veröffentlichung bestätigen. |

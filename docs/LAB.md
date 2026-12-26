@@ -51,7 +51,8 @@ Die Oberfläche wurde auf Tabellen, Dialoge und Benachrichtigungen des Panels um
 | Ablauf | Ergebnis |
 |---|---|
 | Browser, MM-Lab | Katalog, Suche und Bestand geladen. ViaBackwards über den Dialog deaktiviert und wieder aktiviert, beide Aufträge liefen ohne Backup über Queue und Wings. Update auf dieselbe Version abgelehnt. |
+| Livewire, MM-Lab | Chunky über die neue Plugin-Seite installiert und wieder entfernt, jeweils ohne Backup über Queue und Wings. Danach lagen wieder genau die drei vorherigen JAR-Dateien im Ordner. |
 | Browser, MM-Modded | Modpack-Katalog und installiertes Pack angezeigt. Dialoge für Entfernen und Softwarewechsel geöffnet, aber nicht bestätigt. |
 | Darstellung | Hell und dunkel, Plugin-Seite zusätzlich bei 375 Pixeln Breite. |
 
-Nicht erneut über die neue Oberfläche ausgeführt wurden Installation, Update und Entfernung von Modpacks sowie der Softwarewechsel.
+Nicht erneut über die neue Oberfläche ausgeführt wurden ein Plugin-Update auf eine neuere Version, Installation, Update und Entfernung von Modpacks sowie der Softwarewechsel.

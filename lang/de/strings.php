@@ -6,7 +6,10 @@ return [
     'minecraft_version' => 'Minecraft-Version',
     'last_change' => 'Letzte Änderung',
     'unknown' => 'Unbekannt',
-    'read_only' => 'Änderungen sind für diesen Server nicht freigeschaltet.',
+    'read_only' => [
+        'owner' => 'Nur der Besitzer des Servers kann hier Änderungen vornehmen.',
+        'setup' => 'Änderungen sind erst möglich, wenn das Panel die Datenbank-Queue verwendet.',
+    ],
 
     'software' => [
         'title' => 'Server-Software',

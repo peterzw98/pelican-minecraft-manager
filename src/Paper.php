@@ -38,6 +38,32 @@ final class Paper
         return array_values($names);
     }
 
+    /** Reduces a title or file name to the bare plugin name, e.g. "LuckPerms-Bukkit-5.4.jar" to "luckperms". */
+    public static function name(string $text): string
+    {
+        $text = preg_replace('/\.jar\z/i', '', $text);
+        $text = preg_replace('/(?<=.)(?:[-_ +.]v?\d.*|(?<=[a-z])\d+\..*)\z/i', '', $text);
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), flags: PREG_SPLIT_NO_EMPTY) ?: [];
+        while (count($words) > 1 && in_array(end($words), ['bukkit', 'spigot', 'paper', 'folia', 'fabric', 'forge', 'neoforge', 'mc', 'all', 'release', 'plugin'], true)) {
+            array_pop($words);
+        }
+
+        return implode('', $words);
+    }
+
+    /** First file that appears to be one of the named plugins. */
+    public static function duplicate(array $jars, array $names): ?string
+    {
+        $names = array_filter(array_map([self::class, 'name'], $names));
+        foreach ($jars as $jar) {
+            if (in_array(self::name($jar), $names, true)) {
+                return $jar;
+            }
+        }
+
+        return null;
+    }
+
     public static function release(array $versions, string $project, string $game): ?array
     {
         foreach ($versions as $v) {

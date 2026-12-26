@@ -109,6 +109,12 @@ foreach (['fabric'=>'0.16.14', 'forge'=>'52.1.0'] as $kind=>$version) {
     rejects(fn () => LoaderPack::manifest($index, $kind, $version), "$kind path traversal refused");
 }
 
+foreach (['LuckPerms-Bukkit-5.4.137.jar'=>'LuckPerms', 'worldedit-bukkit-7.3.0.jar'=>'WorldEdit', 'ViaVersion-5.jar'=>'ViaVersion',
+    'EssentialsX.jar'=>'EssentialsX', 'lithium-fabric-mc1.21.1-0.15.3.jar'=>'Lithium', 'Chunky-1.4.40.jar'=>'Chunky'] as $jar=>$title) {
+    check(Paper::duplicate(['other.jar', $jar], [$title]) === $jar, "own copy of $title found");
+}
+check(Paper::duplicate(['ViaVersionStatus-1.0.jar', 'EssentialsXChat-2.20.jar'], ['ViaVersion', 'EssentialsX']) === null, 'similar names are no duplicates');
+
 $languages = array_map(fn ($code) => require __DIR__."/../lang/$code/strings.php", ['de', 'en']);
 $flatten = function (array $strings, string $prefix = '') use (&$flatten): array {
     $flat = [];

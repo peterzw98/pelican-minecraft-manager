@@ -58,10 +58,27 @@ try {
     });
     Http::preventStrayRequests();
     $hit = ['project_id'=>'abc12345','server_side'=>'required','title'=>'Demo','description'=>'<script>bad()</script>'];
-    check(!MinecraftManager\Operations::permitted($server, $owner), 'lab opt-in required');
-    config(['minecraft-manager.lab_server'=>'server-a', 'queue.default'=>'database']);
-    check(MinecraftManager\Operations::permitted($server, $owner), 'lab owner allowed');
-    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>73])), 'lab owner only');
+    config(['queue.default'=>'sync']);
+    check(!MinecraftManager\Operations::permitted($server, $owner), 'database queue required');
+    config(['queue.default'=>'database']);
+    check(MinecraftManager\Operations::permitted($server, $owner), 'owner allowed on any approved server');
+    config(['minecraft-manager.paper_eggs'=>[]]);
+    check(!MinecraftManager\Operations::permitted($server, $owner), 'other eggs stay excluded');
+    config(['minecraft-manager.paper_eggs'=>['paper-test']]);
+    $entry = ['id'=>'abc12345', 'version'=>'correct1', 'title'=>'Demo', 'enabled'=>true];
+    $files = new class extends DaemonFileRepository {
+        public function getDirectory(string $path): array
+        {
+            return $path === '/' ? [['name'=>'plugins']] : [['file'=>true, 'symlink'=>false, 'name'=>'demo-1.0.jar']];
+        }
+    };
+    $original = app(DaemonFileRepository::class);
+    app()->instance(DaemonFileRepository::class, $files);
+    rejects(fn () => MinecraftManager\Operations::rejectDuplicates($server, [], ['abc12345'=>$entry]), 'own copy of the plugin blocks installation');
+    MinecraftManager\Operations::rejectDuplicates($server, [], ['abc12345'=>['title'=>'Another'] + $entry]);
+    check(true, 'other own plugins do not block');
+    app()->instance(DaemonFileRepository::class, $original);
+    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>73])), 'owner only');
     Http::fake([
         'https://api.modrinth.com/v2/projects*' => Http::response([
             ['id'=>'abc12345','server_side'=>'required'], ['id'=>'unknown1','server_side'=>'unknown'],
@@ -94,11 +111,11 @@ try {
         check(true, 'proposal locked');
     }
 
-    config(['minecraft-manager.lab_server'=>'']);
+    config(['queue.default'=>'sync']);
     $page = Livewire::test(Plugins::class)->set('tableSearch', 'Demo');
-    check(str_contains($page->html(), 'nicht freigeschaltet') && str_contains($page->html(), '&lt;script&gt;')
+    check(str_contains($page->html(), 'Datenbank-Queue') && str_contains($page->html(), '&lt;script&gt;')
         && !$offers($page, 'install'), 'read-only server offers no changes');
-    config(['minecraft-manager.lab_server'=>'server-a']);
+    config(['queue.default'=>'database']);
 
     foreach (['other', 'another'] as $term) {
         try {

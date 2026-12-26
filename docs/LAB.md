@@ -56,3 +56,16 @@ Die Oberfläche wurde auf Tabellen, Dialoge und Benachrichtigungen des Panels um
 | Darstellung | Hell und dunkel, Plugin-Seite zusätzlich bei 375 Pixeln Breite. |
 
 Nicht erneut über die neue Oberfläche ausgeführt wurden ein Plugin-Update auf eine neuere Version, Installation, Update und Entfernung von Modpacks sowie der Softwarewechsel.
+
+## Ergänzung zu 0.6.0
+
+Änderungen sind nicht mehr auf einzelne Server beschränkt. Geprüft auf MM-Control, der bis 0.5.0 nur lesbar war.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Eigene Plugins | Chunky neben zwei selbst abgelegten JAR-Dateien mit Backup installiert und wieder entfernt. Der Inhalt der geprüften eigenen Datei blieb gleich. |
+| Doppeltes Plugin | Installation von LuckPerms abgelehnt, weil LuckPerms-Bukkit-5.4.1.jar bereits im Ordner lag. |
+| Langes Backup | Laufendes Backup simuliert. Der Auftrag wartete, ohne Dateien zu ändern, und lief nach dem Abschluss weiter. |
+| Fehlender Ordner | Installation auf einem Server ohne plugins-Ordner, der Ordner wurde angelegt. |
+
+Nicht geprüft sind der Softwarewechsel auf weiteren Servern, eigene Mods neben einem Modpack und ein Server mit echter Welt.

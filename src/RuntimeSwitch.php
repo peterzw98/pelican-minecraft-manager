@@ -13,9 +13,6 @@ final class RuntimeSwitch
 {
     public static function preview(Server $server, User $user, string $target, ?string $loader = null): array
     {
-        if ($server->uuid !== config('minecraft-manager.loader_server')) {
-            throw new DomainException('Softwarewechsel nur auf dem dafür eingerichteten Testserver.');
-        }
         $plan = Operations::basePlan($server, $user, 'software');
         if ($plan['game'] !== LoaderProfiles::MINECRAFT || (LoaderProfiles::kind($server) === $target && (!$loader || $loader === LoaderProfiles::version($server)))
             || Operations::installedPack($server->uuid) || Operations::loaderPack($server->uuid)) {
@@ -48,7 +45,7 @@ final class RuntimeSwitch
                 throw new DomainException('Unerwarteter symbolischer Link im Serverstamm.');
             }
             if ($entry['name'] === 'level.dat' || $entry['name'] === 'eula.txt') {
-                throw new DomainException('Dieses Laborprofil wechselt nur ungestartete Server.');
+                throw new DomainException('Ein Softwarewechsel ist nur möglich, solange der Server noch nie gestartet wurde.');
             }
         }
         foreach ($fs->getDirectory('/') as $entry) {

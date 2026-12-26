@@ -8,7 +8,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt Minecraft-Serv
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
 
-**Version 0.5.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 0.6.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
 
 ## Installation
 
@@ -20,20 +20,22 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 |---|---|
 | `MM_PAPER_EGGS` | UUIDs der Paper-Eggs, mit Komma getrennt. Ohne Eintrag bleiben die Seiten für Paper-Server ausgeblendet. |
 | `MM_FABRIC_EGG`, `MM_FORGE_EGG` | UUIDs der Eggs für Fabric und Forge |
-| `MM_LAB_SERVER` | UUID des Servers, auf dem Änderungen erlaubt sind |
-| `MM_LOADER_SERVER` | UUID des Servers, auf dem zusätzlich der Softwarewechsel erlaubt ist |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
 | `DB_QUEUE_RETRY_AFTER` | Muss über 380 Sekunden liegen, zum Beispiel `450`. |
+
+Änderungen sind auf allen Servern möglich, die eines der eingetragenen Eggs verwenden. `MM_LAB_SERVER` und `MM_LOADER_SERVER` aus älteren Versionen haben keine Wirkung mehr.
 
 Die Eggs brauchen das Tag `minecraft`. Paper-Eggs brauchen außerdem `PROJECT=paper` und eine feste `MINECRAFT_VERSION` wie `1.21.4`. Bei `latest` bleibt der Katalog leer.
 
 ## Verhalten
 
-- Änderungen darf derzeit nur der Besitzer der eingetragenen Server vornehmen. Auf allen anderen Servern zeigen die Seiten den Bestand und den Katalog ohne Aktionen.
+- Änderungen darf nur der Besitzer des Servers vornehmen. Alle anderen mit Leserecht sehen Bestand und Katalog ohne Aktionen.
 - Der Server muss gestoppt sein und wird vom Plugin nicht gestartet.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
 - Heruntergeladen wird nur vom Modrinth-CDN und nur mit passender SHA-512-Prüfsumme.
-- Weicht eine Datei vom erwarteten Stand ab, bricht die Änderung ab. Liegen fremde JAR-Dateien in `/plugins`, sind dort keine Änderungen möglich.
+- Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen bei Plugins als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
+- Wurde eine vom Plugin installierte Datei verändert, bricht die Änderung ab.
+- Während einer Änderung den Server nicht starten. Das Panel verhindert das nicht, und ein Start kann die Änderung mittendrin unterbrechen.
 
 ## Grenzen
 

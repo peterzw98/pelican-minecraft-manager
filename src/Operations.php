@@ -4,7 +4,7 @@ namespace MinecraftManager;
 
 use App\Enums\{ContainerStatus, SubuserPermission};
 use App\Models\{Server, User};
-use App\Repositories\Daemon\DaemonServerRepository;
+use App\Repositories\Daemon\{DaemonFileRepository, DaemonServerRepository};
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,8 +13,7 @@ final class Operations
 {
     public static function permitted(Server $server, User $user): bool
     {
-        if (!$server->uuid || !in_array($server->uuid, [config('minecraft-manager.lab_server'), config('minecraft-manager.loader_server')], true)
-            || $server->owner_id !== $user->id || !$user->canAccessTenant($server)
+        if (!$server->uuid || $server->owner_id !== $user->id || !$user->canAccessTenant($server)
             || config('queue.default') !== 'database'
             || !LoaderProfiles::kind($server)
             || $server->isInConflictState()) {
@@ -96,6 +95,7 @@ final class Operations
         $packBefore = self::installedPack($server->uuid);
         $before = self::inventory($server->uuid);
         $after = Pack::merge($before, $packBefore, $packAfter);
+        self::rejectDuplicates($server, $before, $after);
         unset($packAfter['files']);
 
         return $plan + compact('before', 'after', 'packBefore', 'packAfter');
@@ -126,6 +126,7 @@ final class Operations
         $before = self::inventory($server->uuid);
         $after = Plan::change($before, $action, $id,
             fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game));
+        self::rejectDuplicates($server, $before, $after);
 
         foreach ($packBefore['members'] ?? [] as $member) {
             if (($after[$member] ?? null) !== ($before[$member] ?? null)) {
@@ -136,11 +137,29 @@ final class Operations
         return $plan + compact('before', 'after', 'packBefore', 'packAfter');
     }
 
+    /** Two copies of one plugin keep Paper from loading it, so newly active plugins must not exist as own files. */
+    public static function rejectDuplicates(Server $server, array $before, array $after): void
+    {
+        $added = array_filter($after, fn ($file, $id) => $file['enabled'] && !($before[$id]['enabled'] ?? false), ARRAY_FILTER_USE_BOTH);
+        if (!$added) {
+            return;
+        }
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        if (!collect($fs->getDirectory('/'))->contains('name', 'plugins')) {
+            return;
+        }
+        $own = array_diff(Paper::jars($fs->getDirectory('/plugins')), array_map([Plan::class, 'filename'], $before + $after),
+            array_map([Plan::class, 'filename'], $after));
+        if ($jar = Paper::duplicate($own, array_column($added, 'title'))) {
+            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner plugins. Entferne die Datei zuerst.");
+        }
+    }
+
     public static function basePlan(Server $server, User $user, string $action): array
     {
         $game = self::game($server);
         if (!$game || !self::permitted($server, $user)) {
-            throw new DomainException('Schreibbetrieb ist gesperrt.');
+            throw new DomainException('Für diesen Server fehlen Berechtigungen oder eine feste Minecraft-Version.');
         }
         $plan = ['request'=>(string) Str::uuid(), 'server'=>$server->uuid, 'actor'=>$user->id,
             'game'=>$game, 'profile'=>self::profile($server), 'expires'=>time()+600, 'action'=>$action];

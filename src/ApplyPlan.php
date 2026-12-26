@@ -3,7 +3,7 @@
 namespace MinecraftManager;
 
 use App\Enums\BackupStatus;
-use App\Models\{Server, User};
+use App\Models\{Backup, Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
 use App\Services\Backups\InitiateBackupService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -60,8 +60,9 @@ final class ApplyPlan implements ShouldQueue
                     throw new RuntimeException('Drift');
                 }
                 unset($expected[$name]);
-            } elseif (preg_match('/\.jar$|^mm-/i', $name)) {
-                throw new RuntimeException('Unmanaged file');
+            } elseif (preg_match('/\Amm-(?:[a-zA-Z0-9]{8}-[a-zA-Z0-9]{8}\.jar|[0-9a-f-]{36}-[a-zA-Z0-9]{8}\.part)/', $name)) {
+                // Files the owner added are left alone. Leftovers of this plugin point to an interrupted change.
+                throw new RuntimeException('Unexpected managed file');
             }
         }
         if ($expected) {
@@ -107,15 +108,45 @@ final class ApplyPlan implements ShouldQueue
         $this->row()->where('state', 'blocked')->update(['active'=>null, 'state'=>$state, 'updated_at'=>now()]);
     }
 
+    /** Large worlds take longer than a job may run, so the worker is released while Wings writes the backup. */
+    private function continueLater(): void
+    {
+        $next = new self($this->operation);
+        $next->timeout = $this->timeout;
+        dispatch($next->delay(5));
+    }
+
+    private function backupFinished(string $uuid): bool
+    {
+        $backup = Backup::where('uuid', $uuid)->first();
+        if ($backup?->status === BackupStatus::Successful) {
+            return true;
+        }
+        $this->phase('backup');
+        if ($backup?->status !== BackupStatus::InProgress || $backup->created_at->lt(now()->subHours(3))) {
+            throw new RuntimeException('Backup incomplete');
+        }
+        $this->continueLater();
+
+        return false;
+    }
+
     public function handle(): void
     {
+        $resumed = false;
         if (!$this->row()->where('state', 'queued')->update(['state'=>'checking', 'updated_at'=>now()])) {
-            return;
+            $resumed = (bool) $this->row()->where('state', 'backup')->whereNotNull('backup')->update(['state'=>'checking', 'updated_at'=>now()]);
+            if (!$resumed) {
+                return;
+            }
         }
         $row = $this->row()->firstOrFail();
         $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
+        if ($resumed && !$this->backupFinished($row->backup)) {
+            return;
+        }
         $server = $this->recheck($plan);
-        if ($plan['expires'] < time() || $plan['before'] !== Operations::inventory($server->uuid)
+        if ((!$resumed && $plan['expires'] < time()) || $plan['before'] !== Operations::inventory($server->uuid)
             || ($plan['packBefore'] ?? null) !== Operations::installedPack($server->uuid)) {
             throw new RuntimeException('Expired');
         }
@@ -125,18 +156,18 @@ final class ApplyPlan implements ShouldQueue
             throw new RuntimeException('Database queue retry_after must exceed worker timeout.');
         }
         if (!$special) {
+            if (!$plan['before'] && !collect($fs->getDirectory('/'))->contains('name', 'plugins')) {
+                $fs->createDirectory('plugins', '/')->throw();
+            }
             $this->verify($fs, $plan['before']);
+            Operations::rejectDuplicates($server, $plan['before'], $plan['after']);
         }
-        if ($plan['save']) {
+        if ($plan['save'] && !$resumed) {
             $this->phase('backup');
             $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
             $this->row()->update(['backup'=>$backup->uuid]);
-            for ($n=0; $n<20 && $backup->refresh()->status === BackupStatus::InProgress; $n++) {
-                sleep(1);
-            }
-            if ($backup->refresh()->status !== BackupStatus::Successful) {
-                throw new RuntimeException('Backup incomplete');
-            }
+            $this->continueLater();
+            return;
         }
 
         if ($special) {

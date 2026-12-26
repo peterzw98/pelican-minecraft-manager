@@ -52,7 +52,11 @@ abstract class ManagerPage extends Page
 
     public function getSubheading(): ?string
     {
-        return $this->writable() ? null : trans('minecraft-manager::strings.read_only');
+        return match (true) {
+            $this->writable() => null,
+            $this->server()->owner_id !== auth()->id() => trans('minecraft-manager::strings.read_only.owner'),
+            default => trans('minecraft-manager::strings.read_only.setup'),
+        };
     }
 
     protected function server(): Server

@@ -6,7 +6,10 @@ return [
     'minecraft_version' => 'Minecraft version',
     'last_change' => 'Last change',
     'unknown' => 'Unknown',
-    'read_only' => 'Changes are not enabled for this server.',
+    'read_only' => [
+        'owner' => 'Only the server owner can make changes here.',
+        'setup' => 'Changes require the panel to use the database queue.',
+    ],
 
     'software' => [
         'title' => 'Server software',

@@ -48,7 +48,7 @@ class Software extends ManagerPage
 
     private function canSwitch(): bool
     {
-        return $this->server()->uuid === config('minecraft-manager.loader_server') && $this->writable();
+        return count(LoaderProfiles::targets()) > 1 && $this->writable();
     }
 
     protected function getHeaderActions(): array

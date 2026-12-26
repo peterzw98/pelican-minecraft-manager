@@ -155,9 +155,21 @@ final class LoaderPack
                 throw new DomainException('Keine stabile Pack-Version für dieses Profil gefunden.');
             }
         }
+        self::rejectDuplicates($server, $loaderBefore['files'] ?? [], $loaderAfter['files'] ?? []);
         $before = $after = Operations::inventory($server->uuid);
 
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter');
+    }
+
+    /** Mods the owner added stay untouched, but must not be installed a second time. */
+    private static function rejectDuplicates(Server $server, array $before, array $after): void
+    {
+        $mods = fn (array $files) => array_map('basename', array_filter(array_keys($files), fn ($path) => str_starts_with($path, 'mods/')));
+        $added = array_diff($mods($after), $mods($before));
+        $items = $added ? self::directory(app(DaemonFileRepository::class)->setServer($server), 'mods') : null;
+        if ($items && ($jar = Paper::duplicate(array_diff(Paper::jars($items), $mods($before)), $added))) {
+            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner mods. Entferne die Datei zuerst.");
+        }
     }
 
     private static function directory(DaemonFileRepository $fs, string $parent, bool $create = false): ?array

@@ -20,7 +20,7 @@ class Overview extends Page
 
     public static function canAccess(): bool
     {
-        return Minecraft::canAccess();
+        return Minecraft::allowsTenant();
     }
 
     protected function getViewData(): array
@@ -30,9 +30,11 @@ class Overview extends Page
         $links = [
             'Konsole' => Console::getUrl(tenant: $server),
             'Server-Software' => Software::getUrl(tenant: $server),
-            'Pluginverwaltung' => Minecraft::getUrl(tenant: $server),
             'Modpacks' => Modpacks::getUrl(tenant: $server),
         ];
+        if (Minecraft::canAccess()) {
+            $links['Pluginverwaltung'] = Minecraft::getUrl(tenant: $server);
+        }
         if (FileResource::canViewAny()) {
             $links['Dateien'] = FileResource::getUrl(tenant: $server);
         }
@@ -40,6 +42,6 @@ class Overview extends Page
             $links['Backups'] = BackupResource::getUrl(tenant: $server);
         }
 
-        return ['server'=>$server, 'game'=>Operations::game($server), 'links'=>$links];
+        return ['server'=>$server, 'game'=>Operations::game($server), 'links'=>$links, 'kind'=>ucfirst(\MinecraftManager\LoaderProfiles::kind($server))];
     }
 }

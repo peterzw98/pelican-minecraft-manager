@@ -17,6 +17,17 @@ class Modpacks extends Minecraft
     protected static ?int $navigationSort = 30;
     protected string $view = 'minecraft-manager::modpacks';
 
+    public static function canAccess(): bool
+    {
+        return Minecraft::allowsTenant();
+    }
+
+    private function pack(\App\Models\Server $server): ?array
+    {
+        return \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
+            ? Operations::installedPack($server->uuid) : Operations::loaderPack($server->uuid);
+    }
+
     public string $project = '';
 
     public function checkPack(): void
@@ -29,8 +40,10 @@ class Modpacks extends Minecraft
             return;
         }
         try {
-            $installed = Operations::installedPack($server->uuid);
-            $this->proposal = Operations::packPreview($server, auth()->user(), $installed['id'] ?? trim($this->project));
+            $reference = $this->pack($server)['id'] ?? trim($this->project);
+            $this->proposal = \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
+                ? Operations::packPreview($server, auth()->user(), $reference)
+                : \MinecraftManager\LoaderPack::preview($server, auth()->user(), $reference);
         } catch (DomainException $e) {
             $this->addError('plan', $e->getMessage());
         } catch (Throwable) {
@@ -44,7 +57,9 @@ class Modpacks extends Minecraft
         $this->proposal = null;
         abort_unless(Operations::permitted($server, auth()->user()), 403);
         try {
-            $this->proposal = Operations::removePackPreview($server, auth()->user());
+            $this->proposal = \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
+                ? Operations::removePackPreview($server, auth()->user())
+                : \MinecraftManager\LoaderPack::preview($server, auth()->user(), '', remove: true);
         } catch (DomainException $e) {
             $this->addError('plan', $e->getMessage());
         }
@@ -54,9 +69,10 @@ class Modpacks extends Minecraft
     {
         $server = $this->server();
         $lab = Operations::permitted($server, auth()->user());
-        $pack = Operations::installedPack($server->uuid);
+        $pack = $this->pack($server);
+        $kind = \MinecraftManager\LoaderProfiles::kind($server);
         $last = $lab ? DB::table('mm_operations')->where('server', $server->uuid)->latest('id')->first() : null;
 
-        return compact('lab', 'pack', 'last', 'server');
+        return compact('lab', 'pack', 'last', 'server', 'kind');
     }
 }

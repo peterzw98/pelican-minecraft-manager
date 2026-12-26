@@ -35,11 +35,16 @@ class Minecraft extends Page
 
     public static function canAccess(): bool
     {
+        return static::allowsTenant() && \MinecraftManager\LoaderProfiles::kind(Filament::getTenant()) === 'paper';
+    }
+
+    public static function allowsTenant(): bool
+    {
         $server = Filament::getTenant();
         $user = auth()->user();
 
         return $server instanceof Server && $user && $user->canAccessTenant($server)
-            && Paper::enabled(config('minecraft-manager.paper_eggs', []), $server->egg->uuid, $server->egg->tags ?? [])
+            && \MinecraftManager\LoaderProfiles::kind($server)
             && !$server->isInConflictState() && $user->can(SubuserPermission::FileRead, $server)
             && parent::canAccess();
     }

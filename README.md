@@ -1,6 +1,6 @@
 # Minecraft Manager für Pelican
 
-**0.3.0 · Testversion für Pelican 1.0.1**
+**0.4.0 · Testversion für Pelican 1.0.1**
 
 Die erste Ausbaustufe des freigegebenen Hybridmodells unterstützt ein bestehendes Paper-Egg. Sie zeigt den Server, native Links, JAR-Dateien aus /plugins und eine Modrinth-Suche. Standardmäßig bleibt der Manager im Lesemodus. Für einen isolierten Testserver gibt es jetzt Installation, Update, Deaktivierung, Reaktivierung und Entfernung über die Panel-Queue.
 
@@ -31,6 +31,16 @@ Die Spielübersicht bündelt Direktlinks. Unter Spielverwaltung stehen Server-So
 Für einen Schreibtest auf dem freigegebenen Paper-Server unter Modpacks den Projektnamen aus der Modrinth-Adresse eingeben und die Vorschau bestätigen. Nach der Installation prüft „Update prüfen“ den neuesten stabilen Release. Installation, Update und Entfernung belegen jeweils einen Backup-Platz. Ein Pack verwaltet seine Dateien gemeinsam. Einzelne Pack-Plugins lassen sich über die Pluginverwaltung nicht ändern.
 
 Unterstützt werden derzeit nur Modrinth-Packs mit einer passenden Minecraft-Version, eindeutigen Paper-Plugins und Manifest ohne zusätzliche Archivdateien. Loader, Konfigurationsdateien und Welten benötigen eigene Installationsprofile. Der Test in der Entwicklungs-VM verwendete synthetische Pack-Manifeste mit zwei echten Chunky-Releases. Das Update lief über die Panel-Queue, verpflichtende Backups und den echten Wings-Dateitransfer.
+
+## Softwarewechsel und Packs für Fabric und Forge
+
+Auf dem isolierten Testserver MM-Modded unterstützt Server-Software den Wechsel zwischen freigegebenen Eggs für Paper, Fabric und Forge auf Minecraft 1.21.1 mit Java 21. Der Wechsel setzt einen gestoppten, ungestarteten Server ohne Welt, installiertem Pack oder belegten Mod-, Plugin- und Konfigurationsordnern voraus. Das Plugin zeigt eine Vorschau, erstellt ein Backup und ruft den nativen Wings-Installer auf. Das Spiel startet dabei nicht.
+
+Unter Modpacks lässt sich ein Modrinth-Projekt anhand seines Projektnamens aus der Adresse auswählen. Das Pack muss die konfigurierte Minecraft- und Loader-Version verwenden. Updates vergleichen die geprüften Pfade und Prüfsummen, ersetzen veränderte Pack-Dateien und entfernen überholte Dateien aus dem bestätigten Bestand. Lokal bearbeitete Dateien führen zum Abbruch. Installationen, Updates und Entfernung erfordern eine erfolgreiche Sicherung. Ein Wechsel der für ein Pack benötigten Loader-Version ist ein separater Vorgang.
+
+Der Funktionsumfang umfasst Modrinth-Downloads mit SHA-512 und statische Konfigurationen in config und defaultconfigs. Server-Overrides haben Vorrang. Skripte und fremde CDNs werden abgelehnt. Das Limit liegt bei 128 MiB Pack-Dateien. Damit sind größere Packs, eigene Startskripte und weitere Anbieter noch offen.
+
+Zur Einrichtung sind MM_LOADER_SERVER, MM_FABRIC_EGG und MM_FORGE_EGG auf die freigegebenen UUIDs zu setzen. Die spezialisierten Eggs benötigen Java 21 für Installation und Laufzeit. Der Datenbank-Worker braucht einen Retry-Abstand oberhalb des Job-Timeouts, beispielsweise DB_QUEUE_RETRY_AFTER=450. Nach Änderungen den Entwicklungsworker neu laden. Unterbrochene Schreibphasen bleiben bis zur manuellen Wiederherstellung gesperrt.
 
 ## Tests und Grenzen
 

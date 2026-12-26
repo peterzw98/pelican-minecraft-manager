@@ -12,6 +12,6 @@ class MinecraftLinks extends Widget
 
     public static function canView(): bool
     {
-        return Minecraft::canAccess();
+        return Minecraft::allowsTenant();
     }
 }

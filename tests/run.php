@@ -89,3 +89,22 @@ $old = ['id'=>'packabcd','version'=>'version1','members'=>['abc12345','library1'
 check(Pack::merge($both, $old, $next) === $both, 'pack metadata-only update');
 rejects(fn () => Pack::merge($both, null, $next), 'pack ownership collision');
 rejects(fn () => Pack::merge($both, ['version'=>'version2'] + $old, $next), 'pack already current');
+
+require_once __DIR__.'/../src/LoaderProfiles.php';
+require_once __DIR__.'/../src/LoaderPack.php';
+use MinecraftManager\LoaderPack;
+
+foreach (['fabric'=>'0.16.14', 'forge'=>'52.1.0'] as $kind=>$version) {
+    $index = [
+        'formatVersion'=>1, 'game'=>'minecraft',
+        'dependencies'=>['minecraft'=>'1.21.1', ($kind === 'fabric' ? 'fabric-loader' : 'forge')=>$version],
+        'files'=>[[
+            'path'=>'mods/demo.jar','downloads'=>[$plugin['url']],
+            'fileSize'=>$plugin['size'],'hashes'=>['sha512'=>$plugin['hash']],
+        ], ['path'=>'mods/client.jar', 'env'=>['server'=>'unsupported']]],
+    ];
+    check(array_keys(LoaderPack::manifest($index, $kind, $version)) === ['mods/demo.jar'], "$kind server files");
+    rejects(fn () => LoaderPack::manifest($index, $kind, '0.0.0'), "$kind wrong loader version");
+    $index['files'][0]['path'] = 'mods/../server.jar';
+    rejects(fn () => LoaderPack::manifest($index, $kind, $version), "$kind path traversal refused");
+}

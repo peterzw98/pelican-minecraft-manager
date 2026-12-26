@@ -13,10 +13,10 @@ final class Operations
 {
     public static function permitted(Server $server, User $user): bool
     {
-        if (!$server->uuid || $server->uuid !== config('minecraft-manager.lab_server')
+        if (!$server->uuid || !in_array($server->uuid, [config('minecraft-manager.lab_server'), config('minecraft-manager.loader_server')], true)
             || $server->owner_id !== $user->id || !$user->canAccessTenant($server)
             || config('queue.default') !== 'database'
-            || !Paper::enabled(config('minecraft-manager.paper_eggs', []), $server->egg->uuid, $server->egg->tags ?? [])
+            || !LoaderProfiles::kind($server)
             || $server->isInConflictState()) {
             return false;
         }
@@ -33,9 +33,9 @@ final class Operations
 
     public static function game(Server $server): ?string
     {
-        $vars = [];
-        foreach ($server->variables as $var) {
-            $vars[$var->env_variable] = $var->server_value ?? $var->default_value;
+        $vars = LoaderProfiles::variables($server);
+        if (in_array(LoaderProfiles::kind($server), ['fabric', 'forge'], true)) {
+            return ($vars['MC_VERSION'] ?? null) === LoaderProfiles::MINECRAFT ? LoaderProfiles::MINECRAFT : null;
         }
 
         return Paper::version($vars);
@@ -53,7 +53,7 @@ final class Operations
     private static function profile(Server $server): string
     {
         return hash('sha256', serialize([$server->egg->uuid, $server->egg->updated_at?->timestamp,
-            $server->node_id, $server->image, $server->startup]));
+            $server->node_id, $server->image, $server->startup, LoaderProfiles::version($server)]));
     }
 
     private static function lastPlan(string $uuid): array
@@ -68,6 +68,14 @@ final class Operations
         return self::lastPlan($uuid)['after'] ?? [];
     }
 
+    public static function loaderPack(string $uuid): ?array
+    {
+        $row = DB::table('mm_operations')->where('server', $uuid)->where('state', 'done')
+            ->where('plan->action', 'loader-pack')->latest('id')->first();
+
+        return $row ? json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR)['loaderAfter'] : null;
+    }
+
     public static function installedPack(string $uuid): ?array
     {
         return self::lastPlan($uuid)['packAfter'] ?? null;
@@ -75,6 +83,9 @@ final class Operations
 
     public static function packPreview(Server $server, User $user, string $reference): array
     {
+        if (LoaderProfiles::kind($server) !== 'paper') {
+            throw new DomainException('Dieses Pack benötigt Paper.');
+        }
         $plan = self::basePlan($server, $user, 'pack');
         $catalog = app(Modrinth::class);
         if (!preg_match('/\A[A-Za-z0-9][A-Za-z0-9_-]{1,63}\z/', $reference)) {
@@ -106,6 +117,9 @@ final class Operations
 
     public static function preview(Server $server, User $user, string $action, string $id): array
     {
+        if (LoaderProfiles::kind($server) !== 'paper') {
+            throw new DomainException('Die Pluginverwaltung ist für Paper verfügbar.');
+        }
         $plan = self::basePlan($server, $user, $action);
         $game = $plan['game'];
         $packBefore = $packAfter = self::installedPack($server->uuid);
@@ -122,7 +136,7 @@ final class Operations
         return $plan + compact('before', 'after', 'packBefore', 'packAfter');
     }
 
-    private static function basePlan(Server $server, User $user, string $action): array
+    public static function basePlan(Server $server, User $user, string $action): array
     {
         $game = self::game($server);
         if (!$game || !self::permitted($server, $user)) {
@@ -149,12 +163,19 @@ final class Operations
                 || DB::table('mm_operations')->where('active', $uuid)->exists()) {
                 throw new DomainException('Auftrag gesperrt oder Vorschau veraltet. Bitte erneut prüfen.');
             }
+            if ($plan['action'] === 'loader-pack' && $plan['loaderBefore'] !== self::loaderPack($uuid)) {
+                throw new DomainException('Das Pack wurde inzwischen geändert.');
+            }
             $id = DB::table('mm_operations')->insertGetId([
                 'request'=>$plan['request'], 'actor'=>$plan['actor'], 'server'=>$uuid, 'active'=>$uuid,
-                'state'=>'queued', 'plan'=>json_encode($plan + ['save'=>$backup || $plan['action'] === 'pack'], JSON_THROW_ON_ERROR),
+                'state'=>'queued', 'plan'=>json_encode($plan + ['save'=>$backup || in_array($plan['action'], ['pack', 'software', 'loader-pack'], true)], JSON_THROW_ON_ERROR),
                 'created_at'=>now(), 'updated_at'=>now(),
             ]);
-            dispatch(new ApplyPlan($id))->beforeCommit();
+            $job = new ApplyPlan($id);
+            if (in_array($plan['action'], ['software', 'loader-pack'], true)) {
+                $job->timeout = 380;
+            }
+            dispatch($job)->beforeCommit();
         });
     }
 }

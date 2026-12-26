@@ -92,6 +92,9 @@ final class ApplyPlan implements ShouldQueue
     {
         $row = $this->row()->where('server', $server->uuid)->where('state', 'blocked')->firstOrFail();
         $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
+        if (in_array($plan['action'], ['software', 'loader-pack'], true)) {
+            throw new RuntimeException('This operation requires operator recovery.');
+        }
         Operations::guard($server, $actor, $plan);
         $fs = app(DaemonFileRepository::class)->setServer($server);
         try {
@@ -117,7 +120,13 @@ final class ApplyPlan implements ShouldQueue
             throw new RuntimeException('Expired');
         }
         $fs = app(DaemonFileRepository::class)->setServer($server);
-        $this->verify($fs, $plan['before']);
+        $special = in_array($plan['action'], ['software', 'loader-pack'], true);
+        if ($special && (int) config('queue.connections.database.retry_after') <= $this->timeout) {
+            throw new RuntimeException('Database queue retry_after must exceed worker timeout.');
+        }
+        if (!$special) {
+            $this->verify($fs, $plan['before']);
+        }
         if ($plan['save']) {
             $this->phase('backup');
             $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
@@ -128,6 +137,18 @@ final class ApplyPlan implements ShouldQueue
             if ($backup->refresh()->status !== BackupStatus::Successful) {
                 throw new RuntimeException('Backup incomplete');
             }
+        }
+
+        if ($special) {
+            $this->recheck($plan);
+            if ($plan['action'] === 'software') {
+                $this->phase('writing');
+                RuntimeSwitch::apply($server, $plan);
+            } else {
+                LoaderPack::apply($server, $plan, fn () => $this->recheck($plan), fn () => $this->phase('writing'));
+            }
+            $this->phase('done', true);
+            return;
         }
 
         $stage = $moves = $remove = [];

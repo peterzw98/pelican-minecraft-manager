@@ -29,3 +29,17 @@ Der letzte Durchlauf umfasste auch Deaktivierung, Reaktivierung, Entfernung und 
 - Vor der Übernahme werden der letzte bestätigte Bestand und die bereitgestellten Dateien verglichen. Bei einem unklaren Schreibfehler bleibt der Auftrag gesperrt. Der Betreiber muss nach Prüfung den alten oder den neuen vollständigen Bestand herstellen. „Nach Reparatur erneut prüfen“ gleicht nur die Dateien ab und löst selbst keinen Restore aus.
 - Ein harter Ausfall ohne ausgeführte Fehlerbehandlung kann eine manuelle Prüfung von Queue und Journal erfordern. Kein automatischer Rollback über mehrere Dateien, kein Nachweis eines vollständigen Wiederanlaufs nach Stromausfall.
 - Noch offen sind ein echter Paper-Start mit expliziter EULA-Zustimmung des Betreibers, Prüfung der geladenen Plugins, vollständige Tests von Plattenmangel und Rechteentzug während laufender Schreibvorgänge sowie eine belastbare Lösung für konkurrierende Fremdzugriffe. Kein Produktivfreigabenachweis.
+
+## Ergänzung zu 0.4.0
+
+MM-Modded ist ein separater Testserver auf dem bestehenden Entwicklungsnode. Für die Tests wurden das Fabric- und Forge-Egg aus dem Pelican-Egg-Repository importiert und die Installer-Images auf Java 21 gesetzt. Das Spiel blieb gestoppt.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Softwarewechsel | Paper → Fabric 0.16.14 → Forge 52.1.0, jeweils Minecraft 1.21.1 und Java 21. Wings schloss beide Installer ab. Der Fabric-Launcher und die Forge-Argumentdatei wurden angelegt. |
+| Fabric-Modpack | Synthetisches Modrinth-Manifest, echte Lithium-Releases 0.15.3 und 0.15.4. Installation, Update und Entfernung über Queue, Backup und Wings. |
+| Forge-Modpack | Synthetisches Manifest mit Cloth Config 15.0.140 und 15.0.166. Installation, Update und Entfernung über dieselbe Pipeline. |
+| Pack-Konfiguration | Eine statische TOML-Datei wurde mitgeliefert und aktualisiert. Der Server-Override hatte Vorrang. |
+| Öffentliche Modrinth-Version | Saro’s City Modpack 1.0.0 wurde auf Forge mit fünf JARs installiert und blieb auf MM-Modded vorhanden. |
+
+Die Tests decken Installationsdateien und Backups ab. Mod-Kompatibilität zur Laufzeit, ein Wechsel auf Servern mit vorhandenen Welten und ein automatischer Rollback bei teilweise ausgeführten Änderungen bleiben offen.

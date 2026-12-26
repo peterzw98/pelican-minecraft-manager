@@ -17,6 +17,10 @@
 | 11 | Eigene Rechte für Unterbenutzer (0.8.0) | Vier Rechte in der Gruppe `minecraft`, jeweils zusätzlich zu den passenden Pelican-Rechten. |
 | 12 | Kein Welt-Downgrade, Welten nur zwischen Paper und Purpur (0.8.0) | Minecraft kann neuere Welten nicht mit älteren Versionen öffnen. Zwischen anderen Softwarearten unterscheiden sich Weltordner und Inhalte. |
 | 13 | Plugin-Packs für Paper entfallen (0.8.0) | Modpacks gibt es nur für Mod-Loader. Bereits installierte Plugins aus solchen Packs bleiben als einzelne Plugins erhalten. |
+| 14 | CurseForge mit eigenem Schlüssel, sonst Spiegel nach Freigabe (0.9.0) | Vom Auftraggeber so gewählt. Der Spiegel `api.curse.tools` ist abgeschaltet, bis der Betreiber ihn erlaubt, weil er am Schlüssel eines Dritten hängt und den Bedingungen von CurseForge widersprechen kann. |
+| 15 | SHA-1 für CurseForge (0.9.0) | CurseForge veröffentlicht nichts Stärkeres. Dateien kommen nur per HTTPS von den Servern von CurseForge. Bei Modrinth bleibt SHA-512 Pflicht. |
+| 16 | CurseForge-Packs nur als Serverpaket (0.9.0) | Das Clientpack nennt weder Prüfsummen noch, welche Mods auf den Server gehören. Minecraft- und Loader-Version stammen aus dem Manifest des Clientpacks. |
+| 17 | Ausnahme zu Nr. 05 für CurseForge (0.9.0) | Es gibt dort keine verlässliche Angabe zur Serverunterstützung. Als reine Clientdateien markierte Versionen werden abgelehnt, Dateien ohne Angabe zugelassen. |
 
 ## Umfang der Freigabe
 

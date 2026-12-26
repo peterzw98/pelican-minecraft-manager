@@ -28,6 +28,7 @@ $files = array_map(fn ($name) => ['name'=>$name, 'file'=>true, 'symlink'=>false]
 $files[] = ['name'=>'link.jar', 'file'=>true, 'symlink'=>true];
 check(Paper::jars($files) === ['a.JAR','b.jar'], 'directory filter');
 
+require_once __DIR__.'/../src/CurseForge.php';
 require_once __DIR__.'/../src/Plan.php';
 use MinecraftManager\Plan;
 
@@ -58,6 +59,21 @@ check(Plan::artifact($bad, '1.21.4')['id'] === 'abc12345', 'older addresses cont
 $bad = $v;
 $bad['files'][0]['hashes'] = [];
 rejects(fn () => Plan::artifact($bad, '1.21.4'), 'missing SHA-512');
+$foreign = ['id'=>'cf-22', 'project_id'=>'cf-11', 'dependencies'=>[['dependency_type'=>'required', 'project_id'=>'cf-33']]] + $v;
+$foreign['files'][0] = ['url'=>'https://edge.forgecdn.net/files/1/22/demo-1.0%20b.jar', 'hashes'=>['sha1'=>str_repeat('a', 40)]] + $v['files'][0];
+$cf = Plan::artifact($foreign, '1.21.4');
+check($cf['id'] === 'cf-11' && $cf['requires'] === ['cf-33'=>null] && Plan::filename($cf + ['title'=>'x']) === 'mm-cf-11-cf-22.jar', 'CurseForge file');
+foreach (['https://cdn.modrinth.com/data/cf-11/versions/cf-22/demo.jar', 'https://edge.forgecdn.net.other.invalid/files/1/22/a.jar', 'https://edge.forgecdn.net/files/1/22/a.zip', null] as $url) {
+    $bad = $foreign;
+    $bad['files'][0]['url'] = $url;
+    rejects(fn () => Plan::artifact($bad, '1.21.4'), 'CurseForge source refused');
+}
+$bad = $v;
+$bad['files'][0]['hashes'] = ['sha1'=>str_repeat('a', 40)];
+rejects(fn () => Plan::artifact($bad, '1.21.4'), 'SHA-1 is not enough for Modrinth');
+foreach (['cf-', 'cf-0', 'cf-1/../2', 'cf-12345678901', "cf-1\n"] as $id) {
+    check(!Plan::validId($id), 'invalid reference');
+}
 $lib = ['id'=>'library1','version'=>'release1','requires'=>[]] + $plugin;
 $resolve = fn ($key) => $key === 'library1' ? $lib : $plugin;
 $both = Plan::change([], 'install', 'abc12345', $resolve);
@@ -71,6 +87,14 @@ $off = Plan::change($both, 'disable', 'abc12345', $resolve);
 check(Plan::filename($off['abc12345']) === 'mm-abc12345-correct1.jar.disabled', 'disabled path');
 check(Plan::change($off, 'enable', 'abc12345', $resolve) === $both, 'reactivation');
 check(Plan::change($both, 'remove', 'abc12345', $resolve) === ['library1'=>$lib], 'library retained');
+$api = ['id'=>'library1', 'version'=>'release1', 'title'=>'Fabric API', 'url'=>'https://cdn.modrinth.com/data/library1/versions/release1/fabric-api-0.1.jar', 'requires'=>[], 'conflicts'=>[]] + $plugin;
+$twin = ['id'=>'cf-33', 'version'=>'cf-44', 'title'=>'Fabric API', 'url'=>'https://edge.forgecdn.net/files/1/44/fabric-api-0.2.jar', 'conflicts'=>[], 'requires'=>[]] + $cf;
+$other = fn ($key) => $key === 'cf-33' ? $twin : $cf + ['title'=>'Demo'];
+$mixed = Plan::change(['library1'=>$api], 'install', 'cf-11', $other);
+check(array_keys($mixed) === ['library1', 'cf-11'] && $mixed['cf-11']['requires'] === ['library1'=>null], 'library from the other catalog is reused');
+rejects(fn () => Plan::change($mixed, 'remove', 'library1', $other), 'reused library in use');
+rejects(fn () => Plan::change(['library1'=>$api], 'install', 'cf-33', $other), 'same mod from both catalogs');
+check(array_keys(Plan::change([], 'install', 'cf-11', $other)) === ['cf-11', 'cf-33'], 'library from the same catalog');
 
 foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players'] as $class) {
     require_once __DIR__."/../src/$class.php";
@@ -100,6 +124,17 @@ foreach (['fabric' => 'fabric-loader', 'forge' => 'forge', 'neoforge' => 'neofor
     rejects(fn () => LoaderPack::manifest($bad, $entries, $kind), "$kind untrusted source");
 }
 rejects(fn () => LoaderPack::manifest($index, $entries, 'quilt'), 'no packs for quilt');
+$index = ['minecraft'=>['version'=>'1.21.1', 'modLoaders'=>[['id'=>'neoforge-21.1.268', 'primary'=>true]]]];
+$entries = ['mods/a.jar'=>5, 'config/a.toml'=>7, 'start.sh'=>9, 'world/level.dat'=>9, 'libraries/x.jar'=>9];
+$read = LoaderPack::serverPack($index, $entries, 'neoforge');
+check($read['game'] === '1.21.1' && $read['build'] === '21.1.268' && array_keys($read['files']) === ['mods/a.jar', 'config/a.toml'], 'server pack');
+$nested = array_combine(array_map(fn ($name) => "Pack 1.0/$name", array_keys($entries)), $entries) + ['__MACOSX/x'=>1];
+check(LoaderPack::serverPack($index, $nested, 'neoforge')['files']['mods/a.jar'] === ['entry'=>'Pack 1.0/mods/a.jar', 'size'=>5], 'server pack in its own folder');
+check(array_keys(LoaderPack::serverPack($index, ['mods/a.jar'=>5], 'neoforge')['files']) === ['mods/a.jar'], 'server pack with mods only');
+rejects(fn () => LoaderPack::serverPack($index, $entries, 'forge'), 'server pack for another loader');
+rejects(fn () => LoaderPack::serverPack($index, ['config/a.toml'=>7, 'start.sh'=>9], 'neoforge'), 'server pack without mods');
+rejects(fn () => LoaderPack::serverPack($index + ['files'=>array_fill(0, 200, ['projectID'=>1])], $entries, 'neoforge'), 'server pack that loads its mods itself');
+rejects(fn () => LoaderPack::serverPack($index, ['mods/a.jar'=>5, 'mods/../server.jar'=>5], 'neoforge'), 'server pack path refused');
 foreach (['21.1.268'=>'1.21.1', '21.0.167'=>'1.21', '20.2.88'=>'1.20.2', '26.4.0.3'=>'26.4', '26.4.1.5'=>'26.4.1'] as $build=>$game) {
     check(Versions::neoforgeGame((string) $build) === $game, "neoforge $build");
 }
@@ -154,7 +189,7 @@ $modded = ['loaders'=>['forge']] + $v;
 check(Plan::artifact($modded, '1.21.4', 'forge')['id'] === 'abc12345', 'forge release');
 rejects(fn () => Plan::artifact($modded, '1.21.4'), 'forge mod refused on paper');
 rejects(fn () => Plan::artifact($v, '1.21.4', 'forge'), 'paper plugin refused on forge');
-check(LoaderPack::projects(['mods/a.jar'=>['url'=>$plugin['url']], 'config/a.toml'=>['data'=>'x']]) === ['abc12345'], 'pack projects');
+check(LoaderPack::projects(['files'=>['mods/a.jar'=>['url'=>$plugin['url']], 'config/a.toml'=>['data'=>'x']], 'projects'=>['cf-7']]) === ['cf-7', 'abc12345'] && LoaderPack::projects(null) === [], 'pack projects');
 
 $newer = ['version'=>'correct2'] + $plugin;
 check(Plan::present([Plan::filename($plugin), Plan::filename($lib), 'own.jar'], $both, []) === $both, 'unchanged folder');

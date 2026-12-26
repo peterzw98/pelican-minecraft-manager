@@ -6,4 +6,11 @@ foreach (['paper' => 'MM_PAPER_EGGS', 'purpur' => 'MM_PURPUR_EGG', 'vanilla' => 
     $eggs[$kind] = array_values(array_filter(array_map('trim', explode(',', (string) env($variable, '')))));
 }
 
-return ['eggs' => $eggs];
+return [
+    'eggs' => $eggs,
+    'curseforge' => [
+        'key' => env('MM_CURSEFORGE_KEY', ''),
+        // Public mirror by a third party, only used without a key.
+        'mirror' => (bool) env('MM_CURSEFORGE_MIRROR', false),
+    ],
+];

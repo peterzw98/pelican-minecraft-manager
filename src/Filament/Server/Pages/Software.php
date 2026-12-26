@@ -110,8 +110,8 @@ class Software extends ManagerPage
                         ->required(),
                 ])
                 ->action(function (Action $action, array $data) {
-                    $this->proposal = $this->attempt(fn () => RuntimeSwitch::preview($this->server(), auth()->user(),
-                        $data['kind'], (string) $data['game'], (string) ($data['build'] ?? '')));
+                    $this->propose($this->attempt(fn () => RuntimeSwitch::preview($this->server(), auth()->user(),
+                        $data['kind'], (string) $data['game'], (string) ($data['build'] ?? ''))));
                     if ($this->proposal === null) {
                         $action->halt();
                     }

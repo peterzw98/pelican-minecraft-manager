@@ -14,7 +14,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use MinecraftManager\{LoaderProfiles, Modrinth};
+use MinecraftManager\{CurseForge, LoaderProfiles, Modrinth};
 use Throwable;
 
 abstract class CatalogPage extends ManagerPage implements HasTable
@@ -26,7 +26,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
 
     private bool $unreachable = false;
 
-    /** Modrinth project type shown in the catalog. */
+    /** Project type shown in the catalog. */
     abstract protected function projectType(): string;
 
     /** @return array<string, array<string, mixed>> Installed entries keyed by record key. */
@@ -42,7 +42,8 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     public function getTabs(): array
     {
         return [
-            'all' => Tab::make(trans('minecraft-manager::strings.tabs.all')),
+            ...(CurseForge::available() ? ['all' => Tab::make('Modrinth'), 'curseforge' => Tab::make('CurseForge')]
+                : ['all' => Tab::make(trans('minecraft-manager::strings.tabs.all'))]),
             'installed' => Tab::make(trans('minecraft-manager::strings.tabs.installed')),
         ];
     }
@@ -101,8 +102,11 @@ abstract class CatalogPage extends ManagerPage implements HasTable
                     ->visibleFrom('xl')
                     ->visible(fn () => $this->activeTab !== 'installed'),
             ])
-            ->recordUrl(fn (array $record) => $record['id']
-                ? 'https://modrinth.com/project/'.$record['id'] : null, true)
+            ->recordUrl(fn (array $record) => $record['url'] ?? match (true) {
+                !$record['id'] => null,
+                CurseForge::owns($record['id']) => 'https://www.curseforge.com/projects/'.substr($record['id'], 3),
+                default => 'https://modrinth.com/project/'.$record['id'],
+            }, true)
             ->emptyStateIcon(TablerIcon::Packages)
             ->emptyStateHeading(fn () => trans('minecraft-manager::strings.empty.'.match (true) {
                 $this->unreachable => 'unreachable',
@@ -135,7 +139,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
         $result = ['items' => [], 'total' => 0];
         if ($game !== null) {
             try {
-                $result = app(Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
+                $result = app($this->activeTab === 'curseforge' ? CurseForge::class : Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
                     LoaderProfiles::catalog($server), $this->projectType(), $page, self::PER_PAGE);
             } catch (Throwable) {
                 $this->unreachable = true;

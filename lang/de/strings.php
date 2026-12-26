@@ -112,7 +112,8 @@ return [
         'queued' => 'Änderung gestartet',
         'queued_body' => 'Bis zum Abschluss lässt sich der Server nicht starten.',
         'failed' => 'Änderung nicht möglich',
-        'unavailable' => 'Server oder Modrinth sind gerade nicht erreichbar. Bitte versuche es später erneut.',
+        'unavailable' => 'Server oder Katalog sind gerade nicht erreichbar. Bitte versuche es später erneut.',
+        'expired' => 'Der Vorschlag ist abgelaufen. Bitte wähle die Aktion erneut.',
         'rate_limit' => 'Zu viele Anfragen. Bitte warte einen Moment.',
     ],
 

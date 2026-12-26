@@ -74,7 +74,7 @@ final class Versions
     public static function check(string $kind, string $game, string $build): void
     {
         if (!in_array($game, self::games($kind), true)) {
-            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." gibt es nicht für Minecraft $game.");
+            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." steht hier nicht für Minecraft $game zur Verfügung.");
         }
         if (LoaderProfiles::KINDS[$kind]['build'] && !in_array($build, self::builds($kind, $game), true)) {
             throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." $build gibt es nicht für Minecraft $game oder nur als Vorabversion.");

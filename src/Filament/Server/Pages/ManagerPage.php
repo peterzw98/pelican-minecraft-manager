@@ -16,6 +16,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
@@ -28,9 +29,11 @@ abstract class ManagerPage extends Page
         canAccess as private accessibleOutsideConflict;
     }
 
-    /** The reviewed change. Locked, because the submitted plan contains download URLs and hashes. */
+    /** Key of the reviewed change. The plan itself stays on the server, because packs list more files than a page may carry. */
     #[Locked]
-    public ?array $proposal = null;
+    public ?string $proposal = null;
+
+    private ?array $reviewed = null;
 
     private false|null|object $operation = false;
 
@@ -178,7 +181,7 @@ abstract class ManagerPage extends Page
             ->modalWidth('lg')
             ->schema($this->review())
             ->mountUsing(function (Action $action, ?Schema $schema, array $record) use ($plan) {
-                $this->proposal = $this->attempt(fn () => $plan($record));
+                $this->propose($this->attempt(fn () => $plan($record)));
                 if ($this->proposal === null) {
                     $action->cancel();
                 }
@@ -231,7 +234,7 @@ abstract class ManagerPage extends Page
     {
         abort_unless($this->proposal && $this->writable(), 403);
         try {
-            Operations::submit($this->server(), auth()->user(), $this->proposal, $backup);
+            Operations::submit($this->server(), auth()->user(), $this->reviewed() ?? throw new DomainException(trans('minecraft-manager::strings.notifications.expired')), $backup);
         } catch (DomainException $e) {
             $this->fail($e->getMessage(), 'warning');
 
@@ -242,7 +245,7 @@ abstract class ManagerPage extends Page
 
             return false;
         }
-        $this->proposal = null;
+        $this->propose(null);
         $this->operation = false;
         Notification::make()
             ->title(trans('minecraft-manager::strings.notifications.queued'))
@@ -265,13 +268,30 @@ abstract class ManagerPage extends Page
 
     private function backupRequired(): bool
     {
-        return $this->proposal !== null && Operations::needsBackup($this->proposal);
+        return $this->reviewed() !== null && Operations::needsBackup($this->reviewed());
+    }
+
+    protected function propose(?array $plan): void
+    {
+        if ($this->proposal !== null) {
+            Cache::forget("mm:proposal:$this->proposal");
+        }
+        $this->reviewed = $plan;
+        $this->proposal = $plan['request'] ?? null;
+        if ($plan) {
+            Cache::put("mm:proposal:$this->proposal", $plan, 600);
+        }
+    }
+
+    private function reviewed(): ?array
+    {
+        return $this->reviewed ??= $this->proposal === null ? null : Cache::get("mm:proposal:$this->proposal");
     }
 
     /** @return string[] */
     private function changes(): array
     {
-        $plan = $this->proposal ?? ['before' => [], 'after' => []];
+        $plan = $this->reviewed() ?? ['before' => [], 'after' => []];
         $lines = [];
         if ($runtime = $plan['runtime'] ?? null) {
             $name = fn (array $side) => trim(LoaderProfiles::KINDS[$side['kind']]['name'].' '.$side['build']);

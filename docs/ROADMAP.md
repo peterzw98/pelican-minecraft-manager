@@ -1,6 +1,6 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 26.12.2026, Version 0.8.0
+## Stand am 26.12.2026, Version 0.9.0
 
 | Phase | Stand | Was fehlt |
 |---|---|---|
@@ -8,16 +8,17 @@
 | P1 Lesen | Fertig | Nichts Wesentliches |
 | P2 Plugins | Fertig | Verhalten bei vollem Datenträger des Nodes, geprüft ist nur das Limit des Servers |
 | P3 Software | Fertig | Forge für Minecraft 26.x, Welten umbenennen, löschen oder hochladen |
-| P4 Mods und Packs | Weitgehend fertig | Quilt-Packs, Packs mit Dateien außerhalb von Modrinth |
+| P4 Mods und Packs | Weitgehend fertig | Quilt-Packs, CurseForge-Packs ohne Serverpaket, CurseForge mit eigenem Schlüssel gegen die echte API |
 | P5 Spieler | Erster Umfang fertig | Test mit echten Mitspielern, Skins und Item-Bilder, Verlauf der Anmeldungen |
 | P6 Ausbau | Nicht begonnen | Alles |
 
 ### Nächste Schritte nach Nutzen
 
-1. **Mit echten Mitspielern testen.** Spielerliste, Kick und gespeicherte Inventare wurden bisher nur mit Testdaten geprüft.
-2. **Fehlermeldungen übersetzen.** Meldungen aus der Prüfung gibt es nur auf Deutsch.
-3. **Große, länger bespielte Welten testen.** Backups und Rückwege wurden nur mit Welten bis 13 MB geprüft.
-4. **Quilt-Packs** und danach P6, zum Beispiel Hangar als zweite Quelle.
+1. **CurseForge mit eigenem Schlüssel testen.** Geprüft ist bisher der Spiegel, der Weg mit Schlüssel nur mit simulierten Antworten.
+2. **Mit echten Mitspielern testen.** Spielerliste, Kick und gespeicherte Inventare wurden bisher nur mit Testdaten geprüft.
+3. **Fehlermeldungen übersetzen.** Meldungen aus der Prüfung gibt es nur auf Deutsch.
+4. **Große, länger bespielte Welten testen.** Backups und Rückwege wurden nur mit Welten bis 13 MB geprüft.
+5. **Quilt-Packs** und danach P6, zum Beispiel Hangar als weitere Quelle.
 
 ## Machbarkeit
 

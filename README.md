@@ -11,33 +11,44 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 | Spieleinstellungen | ja | ja | ja | ja |
 | Spieler | ja | ja | ja | ja |
 
-- **Plugins** und **Mods** durchsuchen Modrinth und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
-- **Modpacks** installiert, aktualisiert und entfernt Modrinth-Packs. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
+- **Plugins** und **Mods** durchsuchen Modrinth und auf Wunsch CurseForge und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
+- **Modpacks** installiert, aktualisiert und entfernt Packs von Modrinth und CurseForge. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
 - **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
 - **Spieleinstellungen** ändert die gängigen Werte der `server.properties` und zeigt die vorhandenen Welten.
 - **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar.
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
 
-**Version 0.8.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 0.9.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
 
 ## Installation
 
 1. Release-ZIP im Pluginmanager importieren oder `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
 2. Im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
-3. Die Variablen unten in der Umgebung des Panels setzen, dann den Konfigurationscache leeren und die Queue-Worker mit `php artisan queue:restart` neu starten.
+3. Die Variablen unten in der Umgebung des Panels setzen, dann den Konfigurationscache leeren.
 
-Die Queue-Worker auch nach jedem Update des Plugins neu starten. Sonst arbeiten sie mit dem alten Stand weiter.
+Nach einem Update des Plugins oder geänderten Variablen starten die Queue-Worker von selbst neu, sobald jemand das Panel aufruft. Dafür müssen Panel und Worker denselben Cache nutzen, und ein Dienst wie systemd oder Supervisor muss beendete Worker wieder starten. Das offizielle Docker-Image erledigt beides. Mit `php artisan queue:restart` geht es weiterhin von Hand.
 
 | Variable | Bedeutung |
 |---|---|
 | `MM_PAPER_EGGS` | UUIDs der Paper-Eggs |
 | `MM_PURPUR_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
+| `MM_CURSEFORGE_KEY` | Eigener API-Schlüssel für CurseForge, optional |
+| `MM_CURSEFORGE_MIRROR` | `true` erlaubt CurseForge ohne Schlüssel über einen öffentlichen Spiegel, Standard ist `false` |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
 
 Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`, Paper-Eggs außerdem die Variable `PROJECT=paper`. Bei `latest` bleibt der Katalog leer.
 
 `DB_QUEUE_RETRY_AFTER` darf auf dem Standard von 90 Sekunden bleiben und muss über 80 liegen. Ältere Versionen verlangten `450`. Der Wert schadet nicht, nach einem Absturz des Workers beginnt das Zurücksetzen dann aber erst nach siebeneinhalb Minuten.
+
+### CurseForge
+
+Ohne eine der beiden Variablen bleibt CurseForge ausgeblendet.
+
+- **Mit Schlüssel** fragt das Plugin die offizielle API. Einen Schlüssel gibt es in der [CurseForge-Konsole](https://console.curseforge.com/). Er gehört in einfache Anführungszeichen, weil er `$` enthält: `MM_CURSEFORGE_KEY='…'`. Gesendet wird er nur an `api.curseforge.com` und `edge.forgecdn.net`.
+- **Ohne Schlüssel** dient der Spiegel `api.curse.tools`. Den betreibt ein Dritter mit eigenem Schlüssel. Er kann ausfallen, und die [CurseForge-Bedingungen](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions) untersagen den Zugriff über Proxys. Außerdem hat CurseForge [angekündigt](https://blog.curseforge.com/introducing-api-key-authentication-for-curseforge-file-downloads/), auch für Downloads einen Schlüssel zu verlangen. Für den Dauerbetrieb ist der eigene Schlüssel der richtige Weg.
+
+Steht im Reiter CurseForge „Derzeit nicht erreichbar“, zuerst den Schlüssel prüfen.
 
 ## Rechte
 
@@ -57,7 +68,8 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Für Änderungen an Software, Plugins und Mods muss der Server gestoppt sein. Bis zum Abschluss lehnt Wings jeden Start ab, auch den aus Zeitplänen.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
-- Heruntergeladen wird nur vom Modrinth-CDN und nur mit passender SHA-512-Prüfsumme.
+- Heruntergeladen wird nur von den Servern von Modrinth und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, CurseForge nur das schwächere SHA-1.
+- Braucht eine Mod eine Bibliothek, die schon aus dem anderen Katalog installiert ist, wird diese verwendet. Dieselbe Mod aus beiden Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
 - Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Bleibt dadurch ein Ordner zurück, den das Plugin nicht kennt, lehnt es einen Softwarewechsel ab, bis der Ordner gelöscht oder verschoben ist. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
 - Eine Welt lässt sich nur auf neuere Minecraft-Versionen übernehmen. Zwischen verschiedenen Softwarearten geht das nur bei Paper und Purpur.
@@ -65,7 +77,9 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 ## Grenzen
 
 - Höchstens 100 verwaltete Plugins oder Mods, 512 MiB je Datei und 2 GiB insgesamt
-- Modpacks bis 6000 Dateien und nur mit Dateien vom Modrinth-CDN. Quilt-Packs werden nicht unterstützt.
+- Modpacks bis 12000 Dateien. Modrinth-Packs nur mit Dateien von Modrinth, Quilt-Packs gar nicht.
+- CurseForge-Packs nur, wenn der Autor ein Serverpaket anbietet, in dem die Mods liegen. Skripte daraus werden nicht ausgeführt.
+- Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab.
 - Minecraft ab 1.16.5, Purpur ab 1.17, Forge nur bis zu den 1.x-Versionen, weil das Egg für 26.x keine Startdateien anlegt
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
 - Welten werden nur angezeigt, nicht umbenannt oder gelöscht.
@@ -77,7 +91,7 @@ sh tests/panel.sh               # mit Podman
 ENGINE=docker sh tests/panel.sh # mit Docker
 ```
 
-Der Befehl startet das offizielle Panel-Image ohne Netzwerk in einem Wegwerf-Container und prüft Logik, Rechte und Darstellung mit simulierten Wings- und Modrinth-Antworten. Die Prüfungen mit echtem Wings stehen im [Testprotokoll](docs/LAB.md).
+Der Befehl startet das offizielle Panel-Image ohne Netzwerk in einem Wegwerf-Container und prüft Logik, Rechte und Darstellung mit simulierten Antworten von Wings, Modrinth und CurseForge. Die Prüfungen mit echtem Wings stehen im [Testprotokoll](docs/LAB.md).
 
 ## Dokumentation
 

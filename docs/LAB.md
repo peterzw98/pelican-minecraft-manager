@@ -116,3 +116,21 @@ Vorschau für jeweils zwölf beliebte Modpacks auf einem Server ohne Welt: Forge
 Dabei gefunden und behoben: Reste der alten Software störten den Quilt-Installer. Ältere Adressen des Modrinth-CDN wurden abgelehnt. Nach einer gescheiterten Neuinstallation fehlten die Knöpfe zum Wiederholen und Freigeben. Das Zeilenmenü der Spieler war leer, weil Pelican Aktionen ohne Symbol und Beschriftung darstellte. Vorsorglich wird zusätzlich geprüft, ob die server.jar wirklich ein Archiv ist. Nach einem Update des Plugins kannte ein laufender Worker die neuen Rechte erst nach einem Neustart.
 
 Nicht geprüft sind Mitspieler auf dem Server, Kick, Inventare aus echten Spielständen, Welten über 13 MB, ein voller Datenträger des Nodes und Server mit 26.x über den ersten Start hinaus.
+
+## Ergänzung zu 0.9.0
+
+Geprüft am 26.12.2026 über den Spiegel `api.curse.tools`, ohne eigenen Schlüssel. Der Weg mit Schlüssel ist nur mit simulierten Antworten geprüft.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Neustart der Worker | Nach neuer Version und nach geänderter Einstellung lief nach dem ersten Seitenaufruf ein neuer Prozess. Weitere Aufrufe änderten nichts. |
+| Plugin | WorldEdit von CurseForge auf Paper 1.21.8 installiert, deaktiviert und entfernt. Der Server wurde damit nicht gestartet. |
+| Beide Kataloge | Waystones von CurseForge nutzte das von Modrinth installierte Balm. Balm ein zweites Mal und das Entfernen der benötigten Bibliothek wurden abgelehnt. |
+| Pack mit Start | VanillaKatana+ auf Forge 61.0.8 mit vorhandener Welt installiert, Server nach dem Start bereit. Danach entfernt und die Welt aus dem Backup zurückgeholt. |
+| Pack-Update | Claws of Berk 3.3.1 auf 3.3.2 und entfernt. |
+| Großes Pack | SkyFactory 5 mit 8416 Dateien samt Forge-Wechsel in knapp zwei Minuten. Entfernt in 29 Sekunden ohne leere Ordner. |
+| Browser | Reiter, Installationsdialog und Ablehnung im dunklen Design. |
+
+Vorschau für jeweils zwölf beliebte CurseForge-Packs: Forge 7, NeoForge 6, Fabric 3. Gründe der übrigen: kein Serverpaket, Serverpaket ohne Mods, Download vom Autor gesperrt oder Minecraft 1.12.2.
+
+Dabei gefunden und behoben: Archive mit Größenangaben im Zip64-Format galten als ungültig. Serverpakete, die nur einen Nachlader enthalten, galten als vollständig. Der Änderungsvorschlag großer Packs überschritt die Grenze von Livewire und liegt jetzt auf dem Server. Nach dem Entfernen eines Packs blieben leere Ordner zurück, die einen späteren Softwarewechsel verhinderten.

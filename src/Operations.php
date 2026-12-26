@@ -86,11 +86,16 @@ final class Operations
         $loaderBefore = $loaderAfter = self::loaderPack($server->uuid);
         $before = self::inventory($server->uuid);
         $after = Plan::change($before, $action, $id,
-            fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $plan['game'], $loader));
+            fn ($key, $pin) => self::resolve($key, $pin, $plan['game'], $loader));
         self::rejectDuplicates($server, $before, $after);
         self::checkSpace($server, array_sum(array_column($after, 'size')) - array_sum(array_column($before, 'size')));
 
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter');
+    }
+
+    private static function resolve(string $id, ?string $pin, string $game, string $loader): array
+    {
+        return app(CurseForge::owns($id) ? CurseForge::class : Modrinth::class)->resolve($id, $pin, $game, $loader);
     }
 
     /** Finds a release of every managed plugin or mod for another Minecraft version. */
@@ -101,7 +106,7 @@ final class Operations
         foreach ($inventory as $id => $file) {
             if (!isset($after[$id])) {
                 try {
-                    $after = Plan::change($after, 'install', (string) $id, fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game, $loader));
+                    $after = Plan::change($after, 'install', (string) $id, fn ($key, $pin) => self::resolve($key, $pin, $game, $loader));
                 } catch (DomainException $e) {
                     throw new DomainException("{$file['title']} für Minecraft $game: ".$e->getMessage().' Entferne den Eintrag zuerst.');
                 }
@@ -123,9 +128,9 @@ final class Operations
         if (!$added || !$folder) {
             return;
         }
-        $pack = self::loaderPack($server->uuid)['files'] ?? [];
+        $projects = LoaderPack::projects(self::loaderPack($server->uuid));
         foreach ($added as $id => $file) {
-            if (in_array((string) $id, LoaderPack::projects($pack), true)) {
+            if (in_array((string) $id, $projects, true)) {
                 throw new DomainException("{$file['title']} ist bereits Teil des installierten Modpacks.");
             }
         }
@@ -134,7 +139,7 @@ final class Operations
             return;
         }
         $own = array_diff(Paper::jars($fs->getDirectory('/'.$folder)), array_map(Plan::filename(...), $before), array_map(Plan::filename(...), $after));
-        if ($jar = Paper::duplicate($own, array_column($added, 'title'))) {
+        if ($jar = Paper::duplicate($own, array_merge(...array_map(Plan::names(...), array_values($added))))) {
             throw new DomainException("$jar liegt bereits als eigene Datei im Ordner $folder. Entferne die Datei zuerst.");
         }
     }
@@ -178,7 +183,7 @@ final class Operations
     {
         $uuid = $server->uuid;
         $folder = LoaderProfiles::folder($server);
-        $rows = DB::table('mm_operations')->where('server', $uuid)->where('state', 'done')->latest('id')->limit(20)->pluck('plan');
+        $rows = DB::table('mm_operations')->where('server', $uuid)->where('state', 'done')->latest('id')->limit(20)->get(['id', 'plan->after as after']);
         if (!$folder || $rows->isEmpty() || DB::table('mm_operations')->where('active', $uuid)->exists()) {
             return false;
         }
@@ -186,9 +191,14 @@ final class Operations
         $pack = self::loaderPack($uuid);
         $fs = app(DaemonFileRepository::class)->setServer($server);
         $names = collect($fs->getDirectory('/'))->contains('name', $folder) ? array_column($fs->getDirectory('/'.$folder), 'name') : [];
-        $plans = $rows->map(fn ($plan) => json_decode($plan, true, flags: JSON_THROW_ON_ERROR));
-        $after = Plan::present($names, $current, $plans->flatMap(fn ($plan) => array_values($plan['after'] ?? []))->all());
-        $packAfter = LoaderPack::present($names, $pack, $plans->pluck('loaderAfter')->filter()->values()->all());
+        $decode = fn (?string $json) => json_decode($json ?? 'null', true, flags: JSON_THROW_ON_ERROR);
+        $after = Plan::present($names, $current, $rows->flatMap(fn ($row) => array_values($decode($row->after) ?? []))->all());
+        // File lists of packs are large, so older ones are only read one at a time and only if needed.
+        $packAfter = LoaderPack::present($names, $pack, (function () use ($rows, $decode) {
+            foreach ($rows as $row) {
+                yield $decode(DB::table('mm_operations')->where('id', $row->id)->first(['plan->loaderAfter as pack'])?->pack);
+            }
+        })());
         if ($after === $current && ($packAfter['version'] ?? null) === ($pack['version'] ?? null)) {
             return false;
         }

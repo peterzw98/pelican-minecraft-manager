@@ -7,7 +7,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Http;
 use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
 use Livewire\Livewire;
-use MinecraftManager\Modrinth;
+use MinecraftManager\{CurseForge, Download, Modrinth};
 
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
@@ -111,6 +111,31 @@ try {
         check($exception->getMessage() === 'Installation failed', 'error page instead of server.jar');
     }
     app()->instance(DaemonFileRepository::class, $original);
+    $disk = new class extends DaemonFileRepository {
+        public array $files = ['mods/a.jar'=>5, 'mods/own.jar'=>5, 'scripts/x/y/a.zs'=>5, 'scripts/x/b.zs'=>5, 'packs/1/a'=>5, 'packs/own.txt'=>5];
+        public array $folders = ['mods', 'scripts', 'scripts/x', 'scripts/x/y', 'packs', 'packs/1', 'mine'];
+        public function getDirectory(string $path): array
+        {
+            $path = trim($path, '/');
+            $inside = fn ($entry) => (dirname($entry) === '.' ? '' : dirname($entry)) === $path;
+            return [...array_map(fn ($name) => ['name'=>basename($name), 'directory'=>true, 'file'=>false, 'symlink'=>false], array_values(array_filter($this->folders, $inside))),
+                ...array_map(fn ($name) => ['name'=>basename($name), 'directory'=>false, 'file'=>true, 'symlink'=>false, 'size'=>5], array_values(array_filter(array_keys($this->files), $inside)))];
+        }
+        public function deleteFiles(?string $root, array $files): Illuminate\Http\Client\Response
+        {
+            foreach ($files as $gone) {
+                check(!in_array($gone, $this->folders, true) || !$this->getDirectory($gone), "only empty folders are removed: $gone");
+                unset($this->files[$gone]);
+                $this->folders = array_values(array_diff($this->folders, [$gone]));
+            }
+            return new Illuminate\Http\Client\Response(new GuzzleHttp\Psr7\Response(204));
+        }
+    };
+    app()->instance(DaemonFileRepository::class, $disk);
+    $pack = array_fill_keys(['mods/a.jar', 'scripts/x/y/a.zs', 'scripts/x/b.zs', 'packs/1/a'], ['size'=>5, 'hash'=>'h', 'entry'=>'e']);
+    check((new MinecraftManager\Files($server))->converge([], $pack, [], microtime(true) + 5) && array_keys($disk->files) === ['mods/own.jar', 'packs/own.txt']
+        && $disk->folders === ['mods', 'packs', 'mine'], 'a removed pack leaves no empty folders');
+    app()->instance(DaemonFileRepository::class, $original);
     check(app(App\Services\Servers\ServerConfigurationStructureService::class) instanceof MinecraftManager\LockedConfiguration, 'start lock registered');
     Http::fake([
         'https://api.modrinth.com/v2/projects*' => Http::response([
@@ -138,7 +163,7 @@ try {
 
     // The plan holds download URLs and hashes, so the browser must not be able to replace it.
     try {
-        Livewire::test(Plugins::class)->set('proposal', ['after' => []]);
+        Livewire::test(Plugins::class)->set('proposal', 'other');
         throw new LogicException('Expected locked property');
     } catch (\Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException) {
         check(true, 'proposal locked');
@@ -158,6 +183,80 @@ try {
             check(in_array($exception->getMessage(), ['Catalog unavailable', 'Request limit'], true), 'provider cooldown');
         }
     }
+    // CurseForge: key first, mirror only if enabled, key only for CurseForge itself.
+    check(!CurseForge::available() && !str_contains(Livewire::test(Plugins::class)->html(), 'CurseForge'), 'CurseForge is off by default');
+    rejects(fn () => (new CurseForge)->search('x', '1.21.4', 'paper', 'plugin'), 'no request without permission');
+    $mod = ['id'=>11, 'gameId'=>432, 'classId'=>5, 'name'=>'<b>Foreign</b>', 'summary'=>'s', 'allowModDistribution'=>true, 'links'=>['websiteUrl'=>'javascript:alert(1)'], 'logo'=>['thumbnailUrl'=>'https://other.invalid/x.png'], 'latestFiles'=>[]];
+    $file = ['id'=>22, 'modId'=>11, 'isAvailable'=>true, 'displayName'=>'Foreign 1.0.jar', 'fileName'=>'foreign-1.0.jar', 'releaseType'=>1, 'fileLength'=>10, 'gameVersions'=>['1.21.4'],
+        'hashes'=>[['algo'=>2, 'value'=>'x'], ['algo'=>1, 'value'=>sha1('0123456789')]], 'downloadUrl'=>'https://edge.forgecdn.net/files/0/22/foreign-1.0.jar',
+        'dependencies'=>[['modId'=>33, 'relationType'=>3], ['modId'=>33, 'relationType'=>3], ['modId'=>44, 'relationType'=>2]]];
+    $answers = ['files'=>[['releaseType'=>2, 'id'=>23] + $file, ['gameVersions'=>['1.21.4', 'Client'], 'id'=>24] + $file, $file]];
+    $serve = function (string $base) use (&$answers, $mod) { return ["$base/mods/search*" => Http::response(['data'=>[$mod, ['id'=>12, 'name'=>'Client', 'latestFiles'=>[['gameVersions'=>['Client']]]] + $mod], 'pagination'=>['totalCount'=>2]]),
+        "$base/mods/11/files*" => function () use (&$answers) { return Http::response(['data'=>$answers['files']]); }, "$base/mods/11" => fn () => Http::response(['data'=>$mod])]; };
+    Http::fake($serve('https://api.curse.tools/v1') + $serve('https://api.curseforge.com/v1') + [
+        'https://edge.forgecdn.net/files/0/22/*' => Http::response('', 302, ['Location'=>'https://mediafilez.forgecdn.net/files/0/22/foreign-1.0.jar']),
+        'https://edge.forgecdn.net/files/0/66/*' => Http::response('', 302, ['Location'=>'https://other.invalid/files/a.jar']),
+        'https://edge.forgecdn.net/files/0/77/*' => Http::response('', 401),
+        'https://mediafilez.forgecdn.net/*' => Http::response('0123456789', 206),
+    ]);
+    $sent = fn (string $host) => array_values(array_filter(Http::recorded()->map(fn ($pair) => $pair[0])->all(), fn ($request) => parse_url($request->url(), PHP_URL_HOST) === $host));
+    config(['minecraft-manager.curseforge.mirror'=>true]);
+    $found = (new CurseForge)->search('', '1.21.4', 'paper', 'plugin');
+    check(array_keys($found['items']) === ['cf-11'] && $found['items']['cf-11']['url'] === null && $found['items']['cf-11']['icon'] === null, 'CurseForge search');
+    check(count($sent('api.curse.tools')) === 1 && !$sent('api.curseforge.com'), 'mirror without a key');
+    $page = Livewire::test(Plugins::class)->set('activeTab', 'curseforge');
+    check(str_contains($page->html(), '&lt;b&gt;Foreign') && !str_contains($page->html(), 'javascript:') && $offers($page, 'install'), 'CurseForge tab');
+    config(['minecraft-manager.curseforge.key'=>'test-key']);
+    $entry = (new CurseForge)->resolve('cf-11', null, '1.21.4', 'paper');
+    check($entry['version'] === 'cf-22' && $entry['requires'] === ['cf-33'=>null] && $entry['number'] === 'Foreign 1.0', 'newest stable server file');
+    check($sent('api.curseforge.com')[0]->header('x-api-key') === ['test-key'] && count($sent('api.curse.tools')) === 1, 'key goes to CurseForge, mirror stays unused');
+    @unlink(Download::path($entry));
+    check(file_get_contents(Download::file($entry, microtime(true) + 5)) === '0123456789', 'download through the redirect');
+    check($sent('edge.forgecdn.net')[0]->header('x-api-key') === ['test-key'] && !$sent('mediafilez.forgecdn.net')[0]->hasHeader('x-api-key'), 'key stays off the file server');
+    unlink(Download::path($entry));
+    try {
+        Download::file(['hash'=>str_repeat('b', 40)] + $entry, microtime(true) + 5);
+        throw new LogicException('Expected checksum');
+    } catch (RuntimeException $exception) {
+        check($exception->getMessage() === 'Checksum', 'wrong SHA-1 refused');
+    }
+    try {
+        Download::file(['url'=>'https://edge.forgecdn.net/files/0/66/a.jar'] + $entry, microtime(true) + 5);
+        throw new LogicException('Expected refusal');
+    } catch (RuntimeException $exception) {
+        check($exception->getMessage() === 'Download address' && !$sent('other.invalid'), 'foreign redirect refused');
+    }
+    rejects(fn () => Download::file(['url'=>'https://edge.forgecdn.net/files/0/77/a.jar'] + $entry, microtime(true) + 5), 'download without a valid key');
+    cache()->flush();
+    $answers['files'] = [['downloadUrl'=>null] + $file];
+    rejects(fn () => (new CurseForge)->resolve('cf-11', null, '1.21.4', 'paper'), 'missing download address');
+    $manifest = json_encode(['minecraft'=>['version'=>'1.21.1']]);
+    $zip64 = pack('vvPP', 1, 16, strlen($manifest), strlen($manifest));
+    $local = "PK\3\4".pack('vvvVVVVvv', 45, 0, 0, 0, crc32($manifest), 0xFFFFFFFF, 0xFFFFFFFF, 13, 20).'manifest.json'.$zip64.$manifest;
+    $central = "PK\1\2".pack('vvvvVVVVvvvvvVV', 45, 45, 0, 0, 0, crc32($manifest), 0xFFFFFFFF, 0xFFFFFFFF, 13, 20, 0, 0, 0, 0, 0).'manifest.json'.$zip64;
+    $archive = $local.$central."PK\5\6".pack('vvvvVVv', 0, 0, 1, 1, strlen($central), strlen($local), 0);
+    Http::fake(['https://cdn.modrinth.com/zip64' => function ($request) use ($archive) {
+        [$from, $to] = sscanf($request->header('Range')[0], 'bytes=%d-%d');
+
+        return Http::response(substr($archive, $from, $to - $from + 1), 206);
+    }]);
+    check(Download::contents('https://cdn.modrinth.com/zip64', strlen($archive), 'manifest.json')['manifest']['minecraft']['version'] === '1.21.1', 'archive with Zip64 sizes');
+    Http::fake(['https://api.curseforge.com/v1/mods/55' => Http::response(['data'=>['id'=>55, 'allowModDistribution'=>false] + $mod])]);
+    rejects(fn () => (new CurseForge)->resolve('cf-55', null, '1.21.4', 'paper'), 'author forbids downloads');
+    config(['minecraft-manager.curseforge'=>['key'=>'', 'mirror'=>false]]);
+
+    $signal = fn () => cache('illuminate:queue:restart');
+    MinecraftManager\Providers\MinecraftManagerProvider::refreshWorkers();
+    check($signal() !== null, 'workers restart after an update');
+    cache()->forget('illuminate:queue:restart');
+    MinecraftManager\Providers\MinecraftManagerProvider::refreshWorkers();
+    check($signal() === null, 'but only once');
+    config(['minecraft-manager.curseforge.mirror'=>true]);
+    MinecraftManager\Providers\MinecraftManagerProvider::refreshWorkers();
+    check($signal() !== null, 'and after changed settings');
+    config(['minecraft-manager.curseforge.mirror'=>false]);
+    check(Modrinth::AGENT === 'Pelican-MinecraftManager/'.json_decode(file_get_contents(dirname((new ReflectionClass(Modrinth::class))->getFileName(), 2).'/plugin.json'))->version, 'one version number');
+
     check(Plugins::canAccess() && !Mods::canAccess() && !Modpacks::canAccess(), 'paper shows plugins only');
     config(['minecraft-manager.eggs.paper'=>[], 'minecraft-manager.eggs.forge'=>['paper-test']]);
     check(!Plugins::canAccess() && Mods::canAccess() && Modpacks::canAccess() && Software::canAccess(), 'forge shows mods and modpacks only');

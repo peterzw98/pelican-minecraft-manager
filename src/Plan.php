@@ -12,7 +12,7 @@ final class Plan
 
     public static function validId(mixed $id): bool
     {
-        return is_string($id) && preg_match('/\A[a-zA-Z0-9]{8}\z/', $id) === 1;
+        return is_string($id) && preg_match('/\A(?:[a-zA-Z0-9]{8}|cf-[1-9]\d{0,9})\z/', $id) === 1;
     }
 
     public static function artifact(array $v, string $game, string $loader = 'paper'): array
@@ -26,11 +26,14 @@ final class Plan
         $files = array_filter($v['files'], fn ($f) => ($f['primary'] ?? false) === true);
         $file = reset($files);
         $url = $file['url'] ?? '';
+        // CurseForge publishes nothing stronger than SHA-1.
+        [$address, $hash] = CurseForge::owns($id)
+            ? [CurseForge::address('jar'), preg_match('/\A[a-f0-9]{40}\z/', $file['hashes']['sha1'] ?? '') ? $file['hashes']['sha1'] : null]
+            : ["~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.jar\z~D", preg_match('/\A[a-f0-9]{128}\z/', $file['hashes']['sha512'] ?? '') ? $file['hashes']['sha512'] : null];
         if (count($files) !== 1 || !is_string($url)
-            || !preg_match("~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.jar\z~D", $url)
-            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE
-            || !preg_match('/\A[a-f0-9]{128}\z/', $file['hashes']['sha512'] ?? '')) {
-            throw new DomainException('Dateiquelle, Größe oder SHA-512-Prüfsumme nicht freigegeben.');
+            || !preg_match($address, $url)
+            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE || $hash === null) {
+            throw new DomainException('Dateiquelle, Größe oder Prüfsumme nicht freigegeben.');
         }
         $requires = $conflicts = [];
         foreach ($v['dependencies'] as $dep) {
@@ -53,7 +56,7 @@ final class Plan
         }
 
         return compact('id', 'version', 'url', 'requires', 'conflicts') + [
-            'number' => $v['version_number'], 'size' => $file['size'], 'hash' => $file['hashes']['sha512'],
+            'number' => $v['version_number'], 'size' => $file['size'], 'hash' => $hash,
             'enabled' => true,
         ];
     }
@@ -75,11 +78,21 @@ final class Plan
                     }
                     continue;
                 }
-                $first = false;
                 $file = $resolve((string) $key, $pin);
                 if ($file['id'] !== (string) $key || ($pin !== null && $pin !== $file['version'])) {
                     throw new DomainException('Abhängigkeit passt nicht zum Ziel.');
                 }
+                if (!$first && $pin === null && ($twin = self::twin($file, $after)) !== null) {
+                    // The library is already there from the other catalog, and two copies would keep the server from starting.
+                    foreach ($after as $name => $entry) {
+                        if (array_key_exists($key, $entry['requires'])) {
+                            unset($after[$name]['requires'][$key]);
+                            $after[$name]['requires'] += [$twin => null];
+                        }
+                    }
+                    continue;
+                }
+                $first = false;
                 if (isset($before[$key]) && $before[$key]['version'] === $file['version']) {
                     throw new DomainException('Diese Version ist bereits vorhanden.');
                 }
@@ -135,12 +148,33 @@ final class Plan
             }
             $visited[$key] = true;
         };
-        foreach (array_keys($after) as $key) {
+        foreach ($after as $key => $file) {
+            if ($file['enabled'] && self::twin($file, array_filter($after, fn ($other) => $other['enabled'])) !== null) {
+                throw new DomainException("{$file['title']} ist schon aus dem anderen Katalog installiert. Entferne den Eintrag zuerst.");
+            }
             $visit($key);
         }
         if (count($after) > self::MAX_ENTRIES || array_sum(array_column($after, 'size')) > self::MAX_TOTAL) {
             throw new DomainException('Es lassen sich höchstens '.self::MAX_ENTRIES.' Plugins oder Mods mit zusammen 2 GiB verwalten.');
         }
+    }
+
+    /** Names under which the same plugin or mod may be known elsewhere. */
+    public static function names(array $file): array
+    {
+        return array_values(array_filter([$file['title'] ?? '', basename(rawurldecode($file['url'] ?? ''))]));
+    }
+
+    /** Key of the same plugin or mod from the other catalog. */
+    private static function twin(array $file, array $entries): string|int|null
+    {
+        foreach ($entries as $key => $entry) {
+            if (CurseForge::owns($key) !== CurseForge::owns($file['id']) && Paper::duplicate(self::names($entry), self::names($file)) !== null) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     /**

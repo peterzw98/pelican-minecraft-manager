@@ -82,10 +82,11 @@ final class Files
             return false;
         }
 
-        return hash_equals($file['hash'], $this->hash($path));
+        return hash_equals($file['hash'], $this->hash($path, $file['hash']));
     }
 
-    private function hash(string $path): string
+    /** @param string $expected Decides which kind of checksum is calculated */
+    private function hash(string $path, string $expected): string
     {
         $local = tempnam(sys_get_temp_dir(), 'mm-check-');
         try {
@@ -96,7 +97,7 @@ final class Files
             }
             $response->throw();
 
-            return hash_file('sha512', $local);
+            return hash_file(Download::algorithm($expected), $local);
         } finally {
             @unlink($local);
         }
@@ -177,6 +178,41 @@ final class Files
             }
         }
 
+        return $this->prune(array_map(strval(...), array_keys(array_diff_key($other, $target, $kept))), $until);
+    }
+
+    /** Removes folders that are empty without these files. Unknown folders would block a later change of the software. */
+    private function prune(array $paths, float $until): bool
+    {
+        $levels = $gone = [];
+        foreach ($paths as $path) {
+            while (($path = dirname($path)) !== '.') {
+                if (!in_array($path, Worlds::OTHER, true)) {
+                    $levels[substr_count($path, '/')][$path] = $path;
+                }
+            }
+        }
+        krsort($levels);
+        foreach ($levels as $folders) {
+            $empty = [];
+            foreach ($folders as $folder) {
+                if ($late = microtime(true) > $until) {
+                    break;
+                }
+                if ($this->item($folder) && !array_diff(array_keys($this->directory('/'.$folder)), $gone[$folder] ?? [])) {
+                    $empty[] = $folder;
+                    $gone[dirname($folder)][] = basename($folder);
+                }
+            }
+            foreach (array_chunk($empty, 200) as $chunk) {
+                $this->fs->deleteFiles('/', $chunk)->throw();
+            }
+            if ($late) {
+                return false;
+            }
+        }
+        $this->listings = [];
+
         return true;
     }
 
@@ -190,7 +226,7 @@ final class Files
             ->withBody(Utils::streamFor(fopen($local, 'rb')), 'application/octet-stream')
             ->post("/api/servers/{$this->server->uuid}/files/write")->throw();
         @unlink($local);
-        if (!hash_equals($file['hash'], $this->hash($path))) {
+        if (!hash_equals($file['hash'], $this->hash($path, $file['hash']))) {
             throw new RuntimeException('Written file differs');
         }
 

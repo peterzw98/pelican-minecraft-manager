@@ -1,5 +1,7 @@
 # Egg-Strategie
 
+Dieses Dokument beschreibt die Abwägung vor der Umsetzung. Seit 0.8.0 wechselt das Plugin auf das Egg der Zielsoftware und führt dessen Installer aus, siehe [Entscheidung 09](DECISIONS.md). Fingerabdrücke der Eggs werden nur zwischen Vorschau und Ausführung verglichen.
+
 Ein Egg definiert unter anderem Startbefehl, Variablen, Images und Installationsablauf. Ein Profil beschreibt hier nur, welche dieser vorab geprüften Möglichkeiten der Manager für eine Software nutzen darf. Es gibt keine vom Kunden programmierbaren Profile.
 
 | Kriterium | A · ein universelles Egg | B · Egg pro Wechsel ersetzen | C · geprüfte Profile und Spezial-Eggs |

@@ -19,7 +19,7 @@ final class Operations
     public static function permitted(Server $server, User $user, bool $software = false): bool
     {
         if (!$server->uuid || !$user->canAccessTenant($server) || config('queue.default') !== 'database'
-            || !LoaderProfiles::kind($server) || $server->isInConflictState()) {
+            || !LoaderProfiles::kind($server) || ($server->isInConflictState() && !self::recoverable($server))) {
             return false;
         }
         foreach ([...self::CONTENT, ...($software ? self::SOFTWARE : [])] as $permission) {
@@ -29,6 +29,12 @@ final class Operations
         }
 
         return true;
+    }
+
+    /** A failed installation must not hide the way out of an interrupted change. */
+    public static function recoverable(Server $server): bool
+    {
+        return $server->isFailedInstall() && !$server->node->isUnderMaintenance() && $server->transfer === null && self::locked($server->uuid);
     }
 
     public static function guard(Server $server, User $user, array $plan): void

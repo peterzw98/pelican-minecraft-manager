@@ -158,7 +158,7 @@ class Players extends ManagerPage implements HasTable
                     $this->commandAction('kick', fn (array $record) => in_array('online', $record['states'], true), 'danger', reason: true),
                     $this->commandAction('ban', fn (array $record) => !$record['banned'], 'danger', reason: true),
                     $this->commandAction('pardon', fn (array $record) => $record['banned']),
-                ]),
+                ])->visible(fn () => $this->allowed() && $this->running()),
             ])
             ->emptyStateIcon(TablerIcon::UsersGroup)
             ->emptyStateHeading(fn () => trans('minecraft-manager::strings.'.($this->unreachable ? 'empty.unreachable' : 'players.none')));
@@ -203,8 +203,11 @@ class Players extends ManagerPage implements HasTable
 
     private function commandAction(string $name, Closure $visible, string $color = 'gray', bool $reason = false): Action
     {
-        return Action::make($name)
+        // Pelican turns actions into icon buttons without a label unless their name starts with "exclude_".
+        return Action::make("exclude_$name")
             ->label(trans("minecraft-manager::strings.players.actions.$name"))
+            ->icon(['whitelist_add' => TablerIcon::UserPlus, 'whitelist_remove' => TablerIcon::UserMinus, 'op' => TablerIcon::ShieldPlus, 'deop' => TablerIcon::ShieldMinus,
+                'kick' => TablerIcon::DoorExit, 'ban' => TablerIcon::Ban, 'pardon' => TablerIcon::LockOpen][$name])
             ->color($color)
             ->visible(fn (array $record) => $record['name'] !== null && $visible($record))
             ->authorize(fn () => $this->allowed())

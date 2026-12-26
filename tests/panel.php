@@ -84,6 +84,33 @@ try {
     $sub = (new User)->forceFill(['id'=>75]);
     check(MinecraftManager\Operations::permitted($server, $sub) && !MinecraftManager\Operations::permitted($server, $sub, software: true), 'subuser may change content, not software');
     check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>76])), 'file permissions alone are not enough');
+    Illuminate\Support\Facades\DB::beginTransaction();
+    foreach ([App\Enums\ServerState::ReinstallFailed, App\Enums\ServerState::InstallFailed] as $state) {
+        $server->status = $state;
+        check(!MinecraftManager\Operations::permitted($server, $owner) && !Software::canAccess(), 'failed installation without a change stays closed');
+    }
+    Illuminate\Support\Facades\DB::table('mm_operations')->insert(['server'=>'server-a', 'active'=>'server-a', 'actor'=>71, 'request'=>'recover-test', 'state'=>'blocked', 'plan'=>'{}', 'created_at'=>now(), 'updated_at'=>now()]);
+    check(MinecraftManager\Operations::permitted($server, $owner) && Software::canAccess(), 'failed installation leaves the way out open');
+    rejects(fn () => MinecraftManager\Operations::basePlan($server, $owner, 'install'), 'but no further change');
+    $server->status = App\Enums\ServerState::RestoringBackup;
+    check(!MinecraftManager\Operations::permitted($server, $owner), 'a running restore stays closed');
+    $server->status = null;
+    Illuminate\Support\Facades\DB::rollBack();
+    $jar = fn (string $mime) => app()->instance(DaemonFileRepository::class, new class($mime) extends DaemonFileRepository {
+        public function __construct(private string $mime) {}
+        public function getDirectory(string $path): array { return [['name'=>'server.jar', 'mime'=>$this->mime]]; }
+    });
+    $paper = ['kind'=>'paper', 'game'=>'1.21.8', 'environment'=>['SERVER_JARFILE'=>'server.jar']];
+    $jar('application/java-archive');
+    check(MinecraftManager\RuntimeSwitch::finished($server, $paper), 'installed server');
+    $jar('text/html; charset=utf-8');
+    try {
+        MinecraftManager\RuntimeSwitch::finished($server, $paper);
+        throw new LogicException('Expected a failed installation');
+    } catch (RuntimeException $exception) {
+        check($exception->getMessage() === 'Installation failed', 'error page instead of server.jar');
+    }
+    app()->instance(DaemonFileRepository::class, $original);
     check(app(App\Services\Servers\ServerConfigurationStructureService::class) instanceof MinecraftManager\LockedConfiguration, 'start lock registered');
     Http::fake([
         'https://api.modrinth.com/v2/projects*' => Http::response([

@@ -25,7 +25,9 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 
 1. Release-ZIP im Pluginmanager importieren oder `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
 2. Im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
-3. Die Variablen unten in der Umgebung des Panels setzen, dann Konfigurationscache und Queue-Worker neu starten.
+3. Die Variablen unten in der Umgebung des Panels setzen, dann den Konfigurationscache leeren und die Queue-Worker mit `php artisan queue:restart` neu starten.
+
+Die Queue-Worker auch nach jedem Update des Plugins neu starten. Sonst arbeiten sie mit dem alten Stand weiter.
 
 | Variable | Bedeutung |
 |---|---|
@@ -33,7 +35,7 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 | `MM_PURPUR_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
 
-Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`. Bei `latest` bleibt der Katalog leer.
+Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`, Paper-Eggs außerdem die Variable `PROJECT=paper`. Bei `latest` bleibt der Katalog leer.
 
 `DB_QUEUE_RETRY_AFTER` darf auf dem Standard von 90 Sekunden bleiben und muss über 80 liegen. Ältere Versionen verlangten `450`. Der Wert schadet nicht, nach einem Absturz des Workers beginnt das Zurücksetzen dann aber erst nach siebeneinhalb Minuten.
 
@@ -57,7 +59,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
 - Heruntergeladen wird nur vom Modrinth-CDN und nur mit passender SHA-512-Prüfsumme.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
-- Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
+- Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Bleibt dadurch ein Ordner zurück, den das Plugin nicht kennt, lehnt es einen Softwarewechsel ab, bis der Ordner gelöscht oder verschoben ist. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
 - Eine Welt lässt sich nur auf neuere Minecraft-Versionen übernehmen. Zwischen verschiedenen Softwarearten geht das nur bei Paper und Purpur.
 
 ## Grenzen

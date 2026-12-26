@@ -42,7 +42,7 @@ abstract class ManagerPage extends Page
         return $server instanceof Server && $user && $user->canAccessTenant($server)
             && LoaderProfiles::kind($server) !== null
             && $user->can(SubuserPermission::FileRead, $server)
-            && static::accessibleOutsideConflict();
+            && (static::accessibleOutsideConflict() || Operations::recoverable($server));
     }
 
     public function getBreadcrumbs(): array

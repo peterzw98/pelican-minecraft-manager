@@ -43,3 +43,15 @@ MM-Modded ist ein separater Testserver auf dem bestehenden Entwicklungsnode. Fü
 | Öffentliche Modrinth-Version | Saro’s City Modpack 1.0.0 wurde auf Forge mit fünf JARs installiert und blieb auf MM-Modded vorhanden. |
 
 Die Tests decken Installationsdateien und Backups ab. Mod-Kompatibilität zur Laufzeit, ein Wechsel auf Servern mit vorhandenen Welten und ein automatischer Rollback bei teilweise ausgeführten Änderungen bleiben offen.
+
+## Ergänzung zu 0.5.0
+
+Die Oberfläche wurde auf Tabellen, Dialoge und Benachrichtigungen des Panels umgestellt. Die Installationslogik blieb unverändert.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Browser, MM-Lab | Katalog, Suche und Bestand geladen. ViaBackwards über den Dialog deaktiviert und wieder aktiviert, beide Aufträge liefen ohne Backup über Queue und Wings. Update auf dieselbe Version abgelehnt. |
+| Browser, MM-Modded | Modpack-Katalog und installiertes Pack angezeigt. Dialoge für Entfernen und Softwarewechsel geöffnet, aber nicht bestätigt. |
+| Darstellung | Hell und dunkel, Plugin-Seite zusätzlich bei 375 Pixeln Breite. |
+
+Nicht erneut über die neue Oberfläche ausgeführt wurden Installation, Update und Entfernung von Modpacks sowie der Softwarewechsel.

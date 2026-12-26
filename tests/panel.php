@@ -5,7 +5,8 @@ use App\Models\{Egg, Node, Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Http;
-use MinecraftManager\Filament\Server\Pages\Minecraft;
+use MinecraftManager\Filament\Server\Pages\{Modpacks, Plugins, Software};
+use Livewire\Livewire;
 use MinecraftManager\Modrinth;
 
 require getcwd().'/vendor/autoload.php';
@@ -15,13 +16,11 @@ require __DIR__.'/run.php';
 
 try {
     Filament::setCurrentPanel(Filament::getPanel('server'));
-    check(in_array(Minecraft::class, Filament::getCurrentPanel()->getPages(), true), 'page registered');
-    foreach ([\MinecraftManager\Filament\Server\Pages\Overview::class,
-        \MinecraftManager\Filament\Server\Pages\Software::class,
-        \MinecraftManager\Filament\Server\Pages\Modpacks::class] as $entry) {
+    check(in_array(Plugins::class, Filament::getCurrentPanel()->getPages(), true), 'page registered');
+    foreach ([Software::class, Modpacks::class] as $entry) {
         check(in_array($entry, Filament::getCurrentPanel()->getPages(), true), 'page registered '.$entry);
     }
-    check(!in_array(Minecraft::class, Filament::getPanel('admin')->getPages(), true), 'admin unchanged');
+    check(!in_array(Plugins::class, Filament::getPanel('admin')->getPages(), true), 'admin unchanged');
 
     $owner = (new User)->forceFill(['id'=>71]);
     auth()->setUser($owner);
@@ -34,19 +33,20 @@ try {
             (object)['env_variable'=>'PROJECT','server_value'=>'paper'],
         ]));
     Filament::setTenant($server, isQuiet: true);
-    check(!Minecraft::canAccess(), 'unapproved tenant');
+    check(!Plugins::canAccess(), 'unapproved tenant');
+    check(!Modpacks::canAccess() && !Software::canAccess(), 'all pages follow the approval');
     config(['minecraft-manager.paper_eggs'=>['paper-test']]);
-    check(Minecraft::canAccess(), 'owner');
+    check(Plugins::canAccess(), 'owner');
     auth()->setUser((new User)->forceFill(['id'=>72]));
-    check(!Minecraft::canAccess(), 'foreign user');
+    check(!Plugins::canAccess(), 'foreign user');
     $server->setRelation('subusers', collect([(object)['user_id'=>72, 'permissions'=>[]]]));
-    check(!Minecraft::canAccess(), 'subuser without file.read');
+    check(!Plugins::canAccess(), 'subuser without file.read');
     $server->setRelation('subusers', collect([(object)['user_id'=>73, 'permissions'=>['file.read']]]));
     auth()->setUser((new User)->forceFill(['id'=>73]));
-    check(Minecraft::canAccess(), 'subuser with file.read');
+    check(Plugins::canAccess(), 'subuser with file.read');
     auth()->setUser($owner);
     $server->node->maintenance_mode = true;
-    check(!Minecraft::canAccess(), 'maintenance');
+    check(!Plugins::canAccess(), 'maintenance');
     $server->node->maintenance_mode = false;
 
     app()->instance(DaemonFileRepository::class, new class extends DaemonFileRepository {
@@ -69,38 +69,56 @@ try {
         'https://api.modrinth.com/v2/search*' => Http::sequence()->push(['hits'=>[$hit, ['project_id'=>'unknown1'] + $hit, ['server_side'=>'unsupported'] + $hit]])->push([], 429, ["Retry-After"=>"75"]),
         'https://api.modrinth.com/v2/project/abc12345/version*' => Http::response($versions),
     ]);
-    $page = new Minecraft;
-    $page->query = 'Demo';
-    $page->search(new Modrinth);
-    check(count($page->searchResult['items']) === 1, 'filtered search');
-    $page->search(new Modrinth);
-    check(count(Http::recorded()) === 3, 'cached requests');
-    $data = (new ReflectionMethod($page, 'getViewData'))->invoke($page);
-    view()->share("errors", new Illuminate\Support\ViewErrorBag());
-    $data['proposal'] = null;
-    $html = view('minecraft-manager::overview', $data)->render();
-    check(str_contains($html, 'demo.jar') && str_contains($html, 'Demo') && str_contains($html, '&lt;script&gt;'), 'render and escape');
-    $mounted = Livewire\Livewire::mount(Minecraft::class);
-    check(str_contains($mounted, 'demo.jar') && str_contains($mounted, 'Testbetrieb'), "Livewire mount");
+    app()->setLocale('de');
+    view()->share('errors', new Illuminate\Support\ViewErrorBag());
+    $catalog = new Modrinth;
+    $found = $catalog->search('Demo', '1.21.4', 'paper', 'plugin');
+    check(array_keys($found['items']) === ['abc12345'], 'filtered search');
+    $catalog->search('Demo', '1.21.4', 'paper', 'plugin');
+    check(count(Http::recorded()) === 2, 'cached requests');
+
+    // The production image has no PHPUnit, so inspect the rendered HTML instead of using assertSee().
+    $offers = fn ($page, string $action) => str_contains(html_entity_decode($page->html(), ENT_QUOTES), "mountAction('$action'");
+    $page = Livewire::test(Plugins::class)->set('tableSearch', 'Demo');
+    check(str_contains($page->html(), '&lt;script&gt;') && !str_contains($page->html(), '<script>bad()'), 'render and escape');
+    check($offers($page, 'install'), 'install offered');
+    $page->set('tableSearch', '')->set('activeTab', 'installed');
+    check(str_contains($page->html(), 'demo.jar') && str_contains($page->html(), 'Manuell hinzugefügt'), 'unmanaged file listed');
+    check(!$offers($page, 'remove') && !$offers($page, 'install'), 'unmanaged file not editable');
+
+    // The plan holds download URLs and hashes, so the browser must not be able to replace it.
+    try {
+        Livewire::test(Plugins::class)->set('proposal', ['after' => []]);
+        throw new LogicException('Expected locked property');
+    } catch (\Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException) {
+        check(true, 'proposal locked');
+    }
+
+    config(['minecraft-manager.lab_server'=>'']);
+    $page = Livewire::test(Plugins::class)->set('tableSearch', 'Demo');
+    check(str_contains($page->html(), 'nicht freigeschaltet') && str_contains($page->html(), '&lt;script&gt;')
+        && !$offers($page, 'install'), 'read-only server offers no changes');
+    config(['minecraft-manager.lab_server'=>'server-a']);
 
     foreach (['other', 'another'] as $term) {
         try {
-            (new Modrinth)->search($term, '1.21.4');
+            (new Modrinth)->search($term, '1.21.4', 'paper', 'plugin');
             throw new LogicException('Expected provider refusal');
         } catch (RuntimeException $exception) {
             check(in_array($exception->getMessage(), ['Catalog unavailable', 'Request limit'], true), 'provider cooldown');
         }
     }
+    check(str_contains(Livewire::test(Modpacks::class)->set('activeTab', 'installed')->html(), 'Nichts installiert'), 'modpack page');
+    $page = Livewire::test(Software::class);
+    check(str_contains($page->html(), '1.21.4') && !$offers($page, 'switch'), 'software page without switch');
+
     auth()->setUser((new User)->forceFill(['id'=>74]));
     try {
-        $page->search(new Modrinth);
+        (new Plugins)->mount();
         throw new LogicException('Expected access denial');
     } catch (Symfony\Component\HttpKernel\Exception\HttpException $exception) {
-        check($exception->getStatusCode() === 403, 'permission rechecked before action');
+        check($exception->getStatusCode() === 403, 'foreign user refused');
     }
-    auth()->setUser($owner);
-    check(str_contains(Livewire\Livewire::mount(\MinecraftManager\Filament\Server\Pages\Overview::class), 'Pluginverwaltung'), 'dashboard links');
-    check(str_contains(Livewire\Livewire::mount(\MinecraftManager\Filament\Server\Pages\Modpacks::class), 'Pack prüfen'), 'modpack form rendered');
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n".$e->getFile().':'.$e->getLine()."\n".substr($e->getTraceAsString(), 0, 900)."\n");

@@ -14,11 +14,12 @@ final class Modrinth
         $key = 'mm:v2:'.hash('sha256', serialize([$path, $params]));
 
         return Cache::remember($key, 300, function () use ($path, $params) {
-            if (Cache::has('mm:cooldown') || !RateLimiter::attempt('mm:provider', 180, fn () => true)) {
+            if (Cache::has('mm:cooldown') || !RateLimiter::attempt('mm:provider', 180, fn () => true)
+                || !RateLimiter::attempt('mm:provider:'.auth()->id(), 60, fn () => true)) {
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent('Pelican-MinecraftManager/0.3.0')
+            $response = Http::withUserAgent('Pelican-MinecraftManager/0.5.0')
                 ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(4)
                 ->get('https://api.modrinth.com/v2/'.$path, $params);
 
@@ -53,25 +54,27 @@ final class Modrinth
         return $file;
     }
 
-    public function search(string $query, string $game): array
+    /** @return array{items: array<string, array<string, mixed>>, total: int} */
+    public function search(string $query, string $game, string $loader, string $type, int $page = 1, int $limit = 20): array
     {
         $data = $this->get('search', [
             'query' => $query,
-            'facets' => json_encode([['categories:paper'], ['versions:'.$game], ['server_side:required', 'server_side:optional']]),
-            'limit' => 5,
+            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ['versions:'.$game], ['server_side:required', 'server_side:optional']]),
+            'limit' => $limit,
+            'offset' => (max(1, $page) - 1) * $limit,
         ]);
         if (!is_array($data['hits'] ?? null)) {
             throw new RuntimeException('Invalid catalog');
         }
 
-        $hits = array_slice($data['hits'], 0, 5);
+        $hits = array_slice($data['hits'], 0, $limit);
         $ids = array_values(array_filter(array_column($hits, 'project_id'), [Plan::class, 'validId']));
         if (!$ids) {
-            return [];
+            return ['items' => [], 'total' => 0];
         }
         // The search index can disagree with current project metadata.
         $projects = array_column($this->get('projects', ['ids' => json_encode($ids)]), 'server_side', 'id');
-        $results = [];
+        $items = [];
         foreach ($hits as $hit) {
             $id = $hit['project_id'] ?? null;
             if (!Plan::validId($id) || !in_array($projects[$id] ?? null, ['required', 'optional'], true)
@@ -79,22 +82,15 @@ final class Modrinth
                 || !is_string($hit['title'] ?? null)) {
                 continue;
             }
-
-            $versions = $this->get("project/$id/version", [
-                'loaders' => '["paper"]',
-                'game_versions' => json_encode([$game]),
-            ]);
-            $release = Paper::release($versions, $id, $game);
-            if ($release && is_string($release['version_number'] ?? null)) {
-                $results[] = [
-                    'id' => $id,
-                    'title' => $hit['title'],
-                    'description' => is_string($hit['description'] ?? null) ? $hit['description'] : '',
-                    'version' => $release['version_number'],
-                ];
-            }
+            $text = fn (string $key) => is_string($hit[$key] ?? null) ? $hit[$key] : null;
+            $icon = $text('icon_url');
+            $items[$id] = [
+                'id' => $id, 'title' => $hit['title'], 'description' => $text('description') ?? '',
+                'icon' => $icon && str_starts_with($icon, 'https://cdn.modrinth.com/') ? $icon : null,
+                'author' => $text('author'), 'downloads' => (int) ($hit['downloads'] ?? 0), 'modified' => $text('date_modified'),
+            ];
         }
 
-        return $results;
+        return ['items' => $items, 'total' => (int) ($data['total_hits'] ?? count($items))];
     }
 }

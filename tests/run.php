@@ -108,3 +108,23 @@ foreach (['fabric'=>'0.16.14', 'forge'=>'52.1.0'] as $kind=>$version) {
     $index['files'][0]['path'] = 'mods/../server.jar';
     rejects(fn () => LoaderPack::manifest($index, $kind, $version), "$kind path traversal refused");
 }
+
+$languages = array_map(fn ($code) => require __DIR__."/../lang/$code/strings.php", ['de', 'en']);
+$flatten = function (array $strings, string $prefix = '') use (&$flatten): array {
+    $flat = [];
+    foreach ($strings as $key => $value) {
+        $flat += is_array($value) ? $flatten($value, "$prefix$key.") : [$prefix.$key => $value];
+    }
+    return $flat;
+};
+[$german, $english] = array_map($flatten, $languages);
+check(array_keys($german) === array_keys($english), 'translations have the same keys');
+foreach ($german as $key => $text) {
+    preg_match_all('/:[a-z]+/', $text, $expected);
+    preg_match_all('/:[a-z]+/', $english[$key], $actual);
+    sort($expected[0]);
+    sort($actual[0]);
+    if ($expected[0] !== $actual[0]) {
+        throw new RuntimeException("placeholders $key");
+    }
+}

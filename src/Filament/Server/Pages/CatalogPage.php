@@ -1,0 +1,146 @@
+<?php
+
+namespace MinecraftManager\Filament\Server\Pages;
+
+use App\Enums\TablerIcon;
+use Filament\Resources\Concerns\HasTabs;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
+use MinecraftManager\{LoaderProfiles, Modrinth, Operations};
+use Throwable;
+
+abstract class CatalogPage extends ManagerPage implements HasTable
+{
+    use HasTabs;
+    use InteractsWithTable;
+
+    private const PER_PAGE = 20;
+
+    private bool $unreachable = false;
+
+    /** Modrinth project type shown in the catalog. */
+    abstract protected function projectType(): string;
+
+    /** @return array<string, array<string, mixed>> Installed entries keyed by record key. */
+    abstract protected function installed(): array;
+
+    public function mount(): void
+    {
+        $this->server();
+        $this->loadDefaultActiveTab();
+    }
+
+    /** @return array<string, Tab> */
+    public function getTabs(): array
+    {
+        return [
+            'all' => Tab::make(trans('minecraft-manager::strings.tabs.all')),
+            'installed' => Tab::make(trans('minecraft-manager::strings.tabs.installed')),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            $this->statusEntries(),
+            $this->getTabsContentComponent(),
+            EmbeddedTable::make(),
+        ]);
+    }
+
+    protected function catalogTable(Table $table): Table
+    {
+        return $table
+            ->records(fn (?string $search, int $page) => $this->entries(trim((string) $search), $page))
+            ->paginated([self::PER_PAGE])
+            ->poll(fn () => $this->pollingInterval())
+            ->columns([
+                ImageColumn::make('icon')
+                    ->imageSize(40)
+                    ->square()
+                    ->label('')
+                    ->visible(fn () => $this->activeTab !== 'installed'),
+                TextColumn::make('title')
+                    ->label(trans('minecraft-manager::strings.columns.title'))
+                    ->searchable()
+                    ->wrap()
+                    // Descriptions can contain long slash-separated lists that would push the actions out of view.
+                    ->extraCellAttributes(['style' => 'min-width: 14rem; overflow-wrap: anywhere'])
+                    ->description(fn (array $record) => str($record['description'] ?? '')->limit(120)->toString() ?: null),
+                TextColumn::make('version')
+                    ->label(trans('minecraft-manager::strings.columns.version'))
+                    ->placeholder('–')
+                    ->visible(fn () => $this->activeTab === 'installed'),
+                TextColumn::make('state')
+                    ->label(trans('minecraft-manager::strings.columns.state'))
+                    ->badge()
+                    ->formatStateUsing(fn (string $state) => trans("minecraft-manager::strings.entry.$state"))
+                    ->color(fn (string $state) => $state === 'enabled' ? 'success' : 'gray')
+                    ->visible(fn () => $this->activeTab === 'installed'),
+                TextColumn::make('author')
+                    ->label(trans('minecraft-manager::strings.columns.author'))
+                    ->visibleFrom('lg')
+                    ->visible(fn () => $this->activeTab !== 'installed'),
+                TextColumn::make('downloads')
+                    ->label(trans('minecraft-manager::strings.columns.downloads'))
+                    ->icon(TablerIcon::Download)
+                    ->numeric()
+                    ->visibleFrom('md')
+                    ->visible(fn () => $this->activeTab !== 'installed'),
+                TextColumn::make('modified')
+                    ->label(trans('minecraft-manager::strings.columns.modified'))
+                    ->formatStateUsing(fn (string $state) => Carbon::parse($state)->diffForHumans())
+                    ->visibleFrom('xl')
+                    ->visible(fn () => $this->activeTab !== 'installed'),
+            ])
+            ->recordUrl(fn (array $record) => $record['id']
+                ? 'https://modrinth.com/project/'.$record['id'] : null, true)
+            ->emptyStateIcon(TablerIcon::Packages)
+            ->emptyStateHeading(fn () => trans('minecraft-manager::strings.empty.'.match (true) {
+                $this->unreachable => 'unreachable',
+                $this->activeTab === 'installed' => 'installed',
+                Operations::game($this->server()) === null => 'version',
+                default => 'results',
+            }));
+    }
+
+    private function entries(string $search, int $page): LengthAwarePaginator
+    {
+        $server = $this->server();
+        $this->unreachable = false;
+        if ($this->activeTab === 'installed') {
+            $entries = array_filter($this->installed(), fn (array $entry) => $search === ''
+                || mb_stripos($entry['title'], $search) !== false);
+            uasort($entries, fn ($a, $b) => strcasecmp($a['title'], $b['title']));
+
+            return new LengthAwarePaginator(array_slice($entries, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true),
+                count($entries), self::PER_PAGE, $page);
+        }
+
+        $game = Operations::game($server);
+        $result = ['items' => [], 'total' => 0];
+        if ($game !== null) {
+            try {
+                $result = app(Modrinth::class)->search(mb_substr($search, 0, 70), $game,
+                    LoaderProfiles::kind($server), $this->projectType(), $page, self::PER_PAGE);
+            } catch (Throwable) {
+                $this->unreachable = true;
+            }
+        }
+
+        return new LengthAwarePaginator($result['items'], $result['total'], self::PER_PAGE, $page);
+    }
+
+    protected function markUnreachable(): void
+    {
+        $this->unreachable = true;
+    }
+}

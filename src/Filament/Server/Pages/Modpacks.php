@@ -2,77 +2,88 @@
 
 namespace MinecraftManager\Filament\Server\Pages;
 
-use DomainException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
-use MinecraftManager\Operations;
-use Throwable;
+use App\Enums\TablerIcon;
+use Filament\Tables\Table;
+use MinecraftManager\{LoaderPack, LoaderProfiles, Operations};
 
-class Modpacks extends Minecraft
+class Modpacks extends CatalogPage
 {
-    protected static string|\BackedEnum|null $navigationIcon = 'tabler-box';
+    protected static string|\BackedEnum|null $navigationIcon = TablerIcon::Box;
+
     protected static ?string $slug = 'modpacks';
-    protected static ?string $navigationLabel = 'Modpacks';
-    protected static ?string $title = 'Modpacks';
-    protected static ?int $navigationSort = 30;
-    protected string $view = 'minecraft-manager::modpacks';
 
-    public static function canAccess(): bool
+    protected static ?int $navigationSort = 31;
+
+    public static function getNavigationLabel(): string
     {
-        return Minecraft::allowsTenant();
+        return trans('minecraft-manager::strings.modpacks');
     }
 
-    private function pack(\App\Models\Server $server): ?array
+    public function getTitle(): string
     {
-        return \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
-            ? Operations::installedPack($server->uuid) : Operations::loaderPack($server->uuid);
+        return trans('minecraft-manager::strings.modpacks');
     }
 
-    public string $project = '';
-
-    public function checkPack(): void
+    protected function projectType(): string
     {
-        $server = $this->server();
-        $this->proposal = null;
-        abort_unless(Operations::permitted($server, auth()->user()), 403);
-        if (!RateLimiter::attempt('mm:pack:'.$server->uuid, 5, fn () => true)) {
-            $this->addError('plan', 'Bitte warte einen Moment.');
-            return;
-        }
-        try {
-            $reference = $this->pack($server)['id'] ?? trim($this->project);
-            $this->proposal = \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
-                ? Operations::packPreview($server, auth()->user(), $reference)
-                : \MinecraftManager\LoaderPack::preview($server, auth()->user(), $reference);
-        } catch (DomainException $e) {
-            $this->addError('plan', $e->getMessage());
-        } catch (Throwable) {
-            $this->addError('plan', 'Das Modrinth-Pack konnte nicht gelesen werden.');
-        }
+        return 'modpack';
     }
 
-    public function checkRemoval(): void
+    protected function getHeaderActions(): array
     {
-        $server = $this->server();
-        $this->proposal = null;
-        abort_unless(Operations::permitted($server, auth()->user()), 403);
-        try {
-            $this->proposal = \MinecraftManager\LoaderProfiles::kind($server) === 'paper'
-                ? Operations::removePackPreview($server, auth()->user())
-                : \MinecraftManager\LoaderPack::preview($server, auth()->user(), '', remove: true);
-        } catch (DomainException $e) {
-            $this->addError('plan', $e->getMessage());
-        }
+        return [$this->reconcileAction()];
     }
 
-    protected function getViewData(): array
+    public function table(Table $table): Table
     {
-        $server = $this->server();
-        $lab = Operations::permitted($server, auth()->user());
-        $pack = $this->pack($server);
-        $kind = \MinecraftManager\LoaderProfiles::kind($server);
-        $last = $lab ? DB::table('mm_operations')->where('server', $server->uuid)->latest('id')->first() : null;
+        return $this->catalogTable($table)->recordActions([
+            $this->changeAction('install', fn (array $record) => $this->plan($record['id']))
+                ->icon(TablerIcon::Download)
+                ->color('success')
+                ->visible(fn () => $this->activeTab !== 'installed' && $this->pack() === null),
+            $this->changeAction('update', fn () => $this->plan($this->pack()['id']))
+                ->icon(TablerIcon::Refresh)
+                ->color('warning')
+                ->visible(fn () => $this->activeTab === 'installed'),
+            $this->changeAction('remove', fn () => $this->removal())
+                ->icon(TablerIcon::Trash)
+                ->color('danger')
+                ->visible(fn () => $this->activeTab === 'installed'),
+        ]);
+    }
 
-        return compact('lab', 'pack', 'last', 'server', 'kind');
+    private function paper(): bool
+    {
+        return LoaderProfiles::kind($this->server()) === 'paper';
+    }
+
+    private function pack(): ?array
+    {
+        $uuid = $this->server()->uuid;
+
+        return $this->paper() ? Operations::installedPack($uuid) : Operations::loaderPack($uuid);
+    }
+
+    private function plan(string $id): array
+    {
+        return $this->paper()
+            ? Operations::packPreview($this->server(), auth()->user(), $id)
+            : LoaderPack::preview($this->server(), auth()->user(), $id);
+    }
+
+    private function removal(): array
+    {
+        return $this->paper()
+            ? Operations::removePackPreview($this->server(), auth()->user())
+            : LoaderPack::preview($this->server(), auth()->user(), '', remove: true);
+    }
+
+    protected function installed(): array
+    {
+        $pack = $this->pack();
+
+        return $pack ? [$pack['id'] => [
+            'id' => $pack['id'], 'title' => $pack['title'], 'version' => $pack['number'], 'state' => 'enabled',
+        ]] : [];
     }
 }

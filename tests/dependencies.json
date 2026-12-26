@@ -1,0 +1,17 @@
+[
+  {
+    "project_id": "library1",
+    "version_id": "release1",
+    "dependency_type": "required"
+  },
+  {
+    "project_id": "plugin02",
+    "version_id": null,
+    "dependency_type": "optional"
+  },
+  {
+    "project_id": "clash003",
+    "version_id": null,
+    "dependency_type": "incompatible"
+  }
+]

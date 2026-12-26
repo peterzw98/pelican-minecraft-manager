@@ -5,7 +5,6 @@ namespace MinecraftManager;
 use App\Enums\{ContainerStatus, SubuserPermission};
 use App\Models\{Server, User};
 use App\Repositories\Daemon\{DaemonFileRepository, DaemonServerRepository};
-use DomainException;
 use Illuminate\Support\Facades\{Context, DB};
 use Illuminate\Support\Str;
 
@@ -42,13 +41,13 @@ final class Operations
         // Pelican remembers granted permissions in the context, which would travel along into the queued job.
         Context::forget(array_values(array_filter(array_keys(Context::all()), fn ($key) => str_starts_with($key, 'users.'))));
         if (!self::permitted($server, $user, isset($plan['runtime'])) || $server->uuid !== $plan['server'] || $user->id !== $plan['actor']) {
-            throw new DomainException('Für diese Änderung fehlen dir Berechtigungen auf dem Server.');
+            throw new Problem('permission');
         }
         if (LoaderProfiles::game($server) !== $plan['game'] || $plan['profile'] !== self::profile($server)) {
-            throw new DomainException('Die Einstellungen des Servers haben sich geändert. Bitte wähle die Aktion erneut.');
+            throw new Problem('server_changed');
         }
         if (app(DaemonServerRepository::class)->setServer($server)->getState(4) !== ContainerStatus::Offline) {
-            throw new DomainException('Bitte stoppe zuerst den Server.');
+            throw new Problem('running');
         }
     }
 
@@ -81,7 +80,7 @@ final class Operations
         $plan = self::basePlan($server, $user, $action);
         $loader = LoaderProfiles::catalog($server);
         if (!$loader || !$plan['game']) {
-            throw new DomainException('Stelle zuerst unter Server-Software eine feste Minecraft-Version ein.');
+            throw new Problem('game_unset');
         }
         $loaderBefore = $loaderAfter = self::loaderPack($server->uuid);
         $before = self::inventory($server->uuid);
@@ -108,8 +107,8 @@ final class Operations
             if (!isset($after[$id])) {
                 try {
                     $after = Plan::change($after, 'install', (string) $id, fn ($key, $pin) => self::resolve($key, $pin, $game, $loader));
-                } catch (DomainException $e) {
-                    throw new DomainException("{$file['title']} für Minecraft $game: ".$e->getMessage().' Entferne den Eintrag zuerst.');
+                } catch (Problem $e) {
+                    throw new Problem('migrate', ['name' => $file['title'], 'game' => $game, 'reason' => $e->data()]);
                 }
             }
         }
@@ -132,7 +131,7 @@ final class Operations
         $projects = LoaderPack::projects(self::loaderPack($server->uuid));
         foreach ($added as $id => $file) {
             if (in_array((string) $id, $projects, true)) {
-                throw new DomainException("{$file['title']} ist bereits Teil des installierten Modpacks.");
+                throw new Problem('in_pack', ['name' => $file['title']]);
             }
         }
         $fs = app(DaemonFileRepository::class)->setServer($server);
@@ -141,7 +140,7 @@ final class Operations
         }
         $own = array_diff(Paper::jars($fs->getDirectory('/'.$folder)), array_map(Plan::filename(...), $before), array_map(Plan::filename(...), $after));
         if ($jar = Paper::duplicate($own, array_merge(...array_map(Plan::names(...), array_values($added))))) {
-            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner $folder. Entferne die Datei zuerst.");
+            throw new Problem('own_file', ['file' => $jar, 'folder' => $folder]);
         }
     }
 
@@ -154,26 +153,26 @@ final class Operations
         $used = app(DaemonServerRepository::class)->setServer($server)->getDetails(4)['utilization']['disk_bytes'] ?? 0;
         $free = $server->disk * 1000000 - $used;
         if ($bytes * 1.1 > $free) {
-            throw new DomainException('Der Speicherplatz des Servers reicht nicht. Benötigt werden '.ceil($bytes * 1.1 / 1000000).' MB, frei sind '.max(0, (int) ($free / 1000000)).' MB.');
+            throw new Problem('space', ['needed' => ceil($bytes * 1.1 / 1000000), 'free' => max(0, (int) ($free / 1000000))]);
         }
     }
 
     public static function basePlan(Server $server, User $user, string $action): array
     {
         if (self::locked($server->uuid)) {
-            throw new DomainException('Auf diesem Server läuft noch eine andere Änderung.');
+            throw new Problem('busy');
         }
         if ($server->isInConflictState()) {
-            throw new DomainException('Der Server wird gerade installiert, wiederhergestellt oder gewartet.');
+            throw new Problem('conflict');
         }
         if (!self::permitted($server, $user, $action === 'software')) {
-            throw new DomainException('Für diese Änderung fehlen dir Berechtigungen auf dem Server.');
+            throw new Problem('permission');
         }
         $plan = ['request' => (string) Str::uuid(), 'server' => $server->uuid, 'actor' => $user->id, 'folder' => LoaderProfiles::folder($server),
             'game' => LoaderProfiles::game($server), 'profile' => self::profile($server), 'expires' => time() + 600, 'action' => $action];
         self::guard($server, $user, $plan);
         if (self::sync($server, $user)) {
-            throw new DomainException('Die Dateien wurden außerhalb dieser Seite geändert, zum Beispiel durch ein Backup. Die Liste ist jetzt wieder aktuell. Bitte wähle die Aktion erneut.');
+            throw new Problem('synced');
         }
 
         return $plan;
@@ -224,7 +223,7 @@ final class Operations
             }
             if ($plan['expires'] < time() || $plan['before'] !== self::inventory($uuid) || $plan['loaderBefore'] !== self::loaderPack($uuid)
                 || DB::table('mm_operations')->where('active', $uuid)->exists()) {
-                throw new DomainException('Inzwischen gab es eine andere Änderung. Bitte wähle die Aktion erneut.');
+                throw new Problem('outdated');
             }
             $id = DB::table('mm_operations')->insertGetId([
                 'request' => $plan['request'], 'actor' => $plan['actor'], 'server' => $uuid, 'active' => $uuid, 'state' => 'queued',
@@ -237,7 +236,7 @@ final class Operations
 
     public static function needsBackup(array $plan): bool
     {
-        return isset($plan['runtime']) || $plan['action'] === 'loader-pack';
+        return isset($plan['runtime']) || $plan['action'] === 'loader-pack' || ($plan['world']['do'] ?? null) === 'delete';
     }
 
     /** Starting is refused while files are being exchanged, and after an interrupted change until someone decided what to do. */
@@ -258,7 +257,7 @@ final class Operations
         abort_unless(self::permitted($server, $user), 403);
         $row = DB::table('mm_operations')->where('id', $operation)->where('active', $server->uuid)->first();
         if (!$row || !self::stuck($row)) {
-            throw new DomainException('Diese Änderung läuft noch oder ist schon beendet.');
+            throw new Problem('not_stuck');
         }
         DB::table('mm_operations')->where('id', $row->id)->where('state', $row->state)->update(['active' => null, 'state' => 'released', 'updated_at' => now()]);
         self::unlock($server);

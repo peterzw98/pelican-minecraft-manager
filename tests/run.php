@@ -2,6 +2,7 @@
 
 use MinecraftManager\Paper;
 
+require_once __DIR__.'/../src/Problem.php';
 require_once __DIR__.'/../src/Paper.php';
 
 function check(bool $ok, string $test): void
@@ -100,7 +101,7 @@ rejects(fn () => Plan::change($mixed, 'remove', 'library1', $other), 'reused lib
 rejects(fn () => Plan::change(['library1'=>$api], 'install', 'cf-33', $other), 'same mod from both catalogs');
 check(array_keys(Plan::change([], 'install', 'cf-11', $other)) === ['cf-11', 'cf-33'], 'library from the same catalog');
 
-foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players'] as $class) {
+foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'Worlds'] as $class) {
     require_once __DIR__."/../src/$class.php";
 }
 use MinecraftManager\{Files, LoaderPack, LoaderProfiles, Nbt, Players, Properties, Versions};
@@ -206,7 +207,7 @@ check(LoaderPack::present(['own.jar'], $pack, [$pack]) === null, 'pack gone afte
 check(LoaderPack::present(['a.jar'], $pack, [$pack]) === $pack, 'partly missing pack stays');
 check(LoaderPack::present(['old.jar'], $pack, [$pack, $old = ['version'=>'v1', 'files'=>['mods/old.jar'=>[]]]]) === $old, 'restored older pack');
 
-$languages = array_map(fn ($code) => require __DIR__."/../lang/$code/strings.php", ['de', 'en']);
+$languages = array_map(fn ($code) => (require __DIR__."/../lang/$code/strings.php") + ['errors'=>require __DIR__."/../lang/$code/errors.php"], ['de', 'en']);
 $flatten = function (array $strings, string $prefix = '') use (&$flatten): array {
     $flat = [];
     foreach ($strings as $key => $value) {
@@ -224,4 +225,13 @@ foreach ($german as $key => $text) {
     if ($expected[0] !== $actual[0]) {
         throw new RuntimeException("placeholders $key");
     }
+}
+preg_match_all("/new Problem\\((?:[^,()']*\\? )?'([a-z_]+)'(?: : '([a-z_]+)')?/", implode(array_map(file_get_contents(...), glob(__DIR__.'/../src/*.php'))), $used);
+$used = array_filter([...$used[1], ...$used[2]]);
+check(count($used) > 60 && !array_diff($used, array_keys($languages[0]['errors'])) && !array_diff(array_keys($languages[0]['errors']), $used), 'every refusal has a text and every text is used');
+foreach (['world', 'My World 2', 'a.b'] as $name) {
+    check(MinecraftManager\Worlds::validName($name), "world name $name");
+}
+foreach (['', '../x', 'a/b', '.hidden', 'plugins', 'Mods', 'a.', "a\nb", 'wält', str_repeat('a', 61)] as $name) {
+    check(!MinecraftManager\Worlds::validName($name), 'world name refused');
 }

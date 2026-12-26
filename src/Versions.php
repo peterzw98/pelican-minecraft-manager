@@ -2,7 +2,6 @@
 
 namespace MinecraftManager;
 
-use DomainException;
 use Illuminate\Support\Facades\{Cache, Http};
 use RuntimeException;
 
@@ -74,17 +73,17 @@ final class Versions
     public static function check(string $kind, string $game, string $build): void
     {
         if (!in_array($game, self::games($kind), true)) {
-            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." steht hier nicht für Minecraft $game zur Verfügung.");
+            throw new Problem('software_game', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'game' => $game]);
         }
         if (LoaderProfiles::KINDS[$kind]['build'] && !in_array($build, self::builds($kind, $game), true)) {
-            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." $build gibt es nicht für Minecraft $game oder nur als Vorabversion.");
+            throw new Problem('software_build', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'build' => $build, 'game' => $game]);
         }
     }
 
     /** Java version Mojang ships with this Minecraft version. */
     public static function java(string $game): int
     {
-        $url = self::releases()[$game] ?? throw new DomainException("Unbekannte Minecraft-Version $game.");
+        $url = self::releases()[$game] ?? throw new Problem('game_unknown', ['game' => $game]);
         $java = self::get($url)['javaVersion']['majorVersion'] ?? 8;
 
         return (int) $java;

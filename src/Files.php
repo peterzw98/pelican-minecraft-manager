@@ -4,9 +4,9 @@ namespace MinecraftManager;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
-use DomainException;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
+use Illuminate\Http\Client\RequestException;
 use RuntimeException;
 use ZipArchive;
 
@@ -125,8 +125,7 @@ final class Files
                     $kept[] = (string) $path;
                 }
             } elseif ($item !== null && !($old && $this->matches($path, $item, $old))) {
-                throw new DomainException($old ? basename($path).' wurde auf dem Server verändert. Entferne oder ersetze die Datei zuerst.'
-                    : basename($path).' liegt bereits als eigene Datei auf dem Server. Entferne sie zuerst.');
+                throw new Problem($old ? 'file_changed' : 'file_exists', ['file' => basename($path)]);
             }
         }
 
@@ -222,9 +221,14 @@ final class Files
         if ($local === null) {
             return false;
         }
-        $this->fs->getHttpClient()->timeout(45)->withQueryParameters(['file' => '/'.$path])
-            ->withBody(Utils::streamFor(fopen($local, 'rb')), 'application/octet-stream')
-            ->post("/api/servers/{$this->server->uuid}/files/write")->throw();
+        try {
+            $this->fs->getHttpClient()->timeout(45)->withQueryParameters(['file' => '/'.$path])
+                ->withBody(Utils::streamFor(fopen($local, 'rb')), 'application/octet-stream')
+                ->post("/api/servers/{$this->server->uuid}/files/write")->throw();
+        } catch (RequestException $e) {
+            // Wings does not say why, and a full disk is by far the most common reason.
+            throw $e->response->serverError() ? new Problem('write_failed', ['file' => basename($path)]) : $e;
+        }
         @unlink($local);
         if (!hash_equals($file['hash'], $this->hash($path, $file['hash']))) {
             throw new RuntimeException('Written file differs');
@@ -264,7 +268,7 @@ final class Files
     {
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) {
-            throw new DomainException('Das Pack-Archiv ist ungültig.');
+            throw new Problem('archive_invalid');
         }
 
         return $zip;

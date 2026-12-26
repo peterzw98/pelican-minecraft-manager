@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
-use MinecraftManager\{ApplyPlan, LoaderProfiles, Operations};
+use MinecraftManager\{ApplyPlan, LoaderProfiles, Operations, Problem};
 use Throwable;
 
 abstract class ManagerPage extends Page
@@ -110,7 +110,7 @@ abstract class ManagerPage extends Page
                 ->label(trans('minecraft-manager::strings.last_change'))
                 ->visible(fn () => $this->operation() !== null)
                 ->state(fn () => $this->operationLabel())
-                ->helperText(fn () => json_decode($this->operation()->plan, true)['error'] ?? null)
+                ->helperText(fn () => Problem::text(json_decode($this->operation()->plan, true)['error'] ?? null))
                 ->color(fn () => match (true) {
                     $this->operation()->state === 'done' => 'success',
                     in_array($this->operation()->state, ['reverted', 'released'], true) => 'gray',

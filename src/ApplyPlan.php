@@ -106,9 +106,9 @@ final class ApplyPlan implements ShouldQueue
             try {
                 $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
             } catch (TooManyBackupsException) {
-                throw new DomainException('Alle Backup-Plätze sind belegt. Lösche zuerst ein altes Backup.');
+                throw new Problem('backup_slots');
             } catch (TooManyRequestsHttpException) {
-                throw new DomainException('Pelican erlaubt gerade kein weiteres Backup. Versuche es in einigen Minuten erneut.');
+                throw new Problem('backup_throttled');
             }
             $this->row()->update(['backup' => $backup->uuid]);
             $this->phase('backup');
@@ -147,7 +147,7 @@ final class ApplyPlan implements ShouldQueue
             }
             $plan['loaderAfter'] = $pack;
         }
-        $plan['kept'] = (new Files($server))->check(Files::set($plan, 'before'), Files::set($plan, 'after'));
+        $plan['kept'] = isset($plan['world']) ? [] : (new Files($server))->check(Files::set($plan, 'before'), Files::set($plan, 'after'));
         if (isset($plan['runtime'])) {
             $plan['started'] = true;
             $this->phase('installing', $plan);
@@ -181,6 +181,12 @@ final class ApplyPlan implements ShouldQueue
     private function write(array $plan, float $until): void
     {
         $server = $this->recheck($plan);
+        if (isset($plan['world'])) {
+            Worlds::apply($server, $plan['world'], $plan['game']);
+            $this->finish('done', $plan);
+
+            return;
+        }
         if ((new Files($server))->converge(Files::set($plan, 'after'), Files::set($plan, 'before'), $plan['kept'], $until)) {
             $this->finish('done', $plan);
         } else {
@@ -192,6 +198,12 @@ final class ApplyPlan implements ShouldQueue
     private function rollback(array $plan, float $until): void
     {
         $server = Server::where('uuid', $plan['server'])->firstOrFail();
+        if (isset($plan['world'])) {
+            Worlds::undo($server, $plan['world']);
+            $this->finish('reverted', $plan);
+
+            return;
+        }
         if (!(new Files($server))->converge(Files::set($plan, 'before'), Files::set($plan, 'after'), $plan['kept'], $until)) {
             $this->later();
 
@@ -245,7 +257,7 @@ final class ApplyPlan implements ShouldQueue
         }
         $plan = json_decode($row->plan, true);
         if ($error instanceof DomainException) {
-            $plan['error'] = $error->getMessage();
+            $plan['error'] = $error instanceof Problem ? $error->data() : $error->getMessage();
         }
         if (in_array($row->state, ['installing', 'writing'], true)) {
             $this->phase('rollback', $plan);

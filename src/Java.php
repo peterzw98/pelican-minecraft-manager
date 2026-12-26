@@ -28,9 +28,7 @@ final class Java
                 continue;
             }
             if ($needs > $java) {
-                throw new DomainException("{$file['title']} braucht in der Version {$file['number']} Java $needs. ".($switch
-                    ? "Nach dem Wechsel läuft der Server mit Java $java. Entferne den Eintrag zuerst."
-                    : "Der Server läuft mit Java $java. Wähle unter Startup ein Image mit Java $needs oder lade selbst eine ältere Version hoch."));
+                throw new Problem($switch ? 'java_after' : 'java', ['name' => $file['title'], 'number' => $file['number'], 'needs' => $needs, 'java' => $java]);
             }
         }
     }

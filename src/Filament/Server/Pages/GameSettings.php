@@ -50,6 +50,14 @@ class GameSettings extends ManagerPage
     #[Locked]
     public array $worlds = [];
 
+    /** Folder of the world the server loads. */
+    #[Locked]
+    public ?string $active = null;
+
+    /** Last change the list of worlds already contains. */
+    #[Locked]
+    public ?string $seen = null;
+
     public static function canAccess(): bool
     {
         return parent::canAccess() && auth()->user()->can(SubuserPermission::FileReadContent, \Filament\Facades\Filament::getTenant());
@@ -88,7 +96,56 @@ class GameSettings extends ManagerPage
     {
         $this->server();
         $this->load();
-        $this->worlds = rescue(fn () => Worlds::list($this->server()), []);
+    }
+
+    private function refreshWorlds(): void
+    {
+        $current = $this->operation() ? $this->operation()->id.$this->operation()->state : '';
+        if ($this->seen !== $current) {
+            $this->seen = $current;
+            $fs = app(DaemonFileRepository::class)->setServer($this->server());
+            $this->worlds = rescue(fn () => Worlds::list($this->server()), []);
+            $this->active = rescue(fn () => Worlds::active($fs, array_column($fs->getDirectory('/'), 'name')));
+        }
+    }
+
+    private function changeable(): bool
+    {
+        return $this->writable() && $this->editable();
+    }
+
+    /** @param  \Closure(array): array  $plan  Builds the plan from the form */
+    private function worldAction(string $name, array $fields, \Closure $plan): Action
+    {
+        return Action::make($name)
+            ->label(trans("minecraft-manager::strings.worlds.$name"))
+            ->authorize(fn () => $this->changeable())
+            ->disabled(fn () => $this->busy())
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel(trans("minecraft-manager::strings.worlds.$name"))
+            ->schema([...$fields, ...($name === 'delete' ? [] : [Toggle::make('backup')->label(trans('minecraft-manager::strings.modals.backup'))->default(true)])])
+            ->action(function (Action $action, array $data) use ($plan) {
+                $this->propose($this->attempt(fn () => $plan($data)));
+                if ($this->proposal === null || !$this->submit((bool) ($data['backup'] ?? true))) {
+                    $action->halt();
+                }
+            });
+    }
+
+    /** @return Action[] */
+    private function worldActions(string $folder): array
+    {
+        $text = fn (string $key, array $replace = []) => trans("minecraft-manager::strings.worlds.$key", $replace);
+        $plan = fn (string $do, string $to = '') => Worlds::preview($this->server(), auth()->user(), $do, $folder, $to);
+
+        return [
+            $this->worldAction('activate', [], fn () => $plan('activate'))->icon(TablerIcon::Check)->color('gray')->visible($folder !== $this->active)
+                ->modalHeading("$folder: ".$text('activate')),
+            $this->worldAction('rename', [TextInput::make('to')->label($text('new_name'))->default($folder)->maxLength(60)->required()],
+                fn (array $data) => $plan('rename', $data['to']))->icon(TablerIcon::Pencil)->color('gray')->modalHeading("$folder: ".$text('rename')),
+            $this->worldAction('delete', [TextInput::make('confirm')->label($text('confirm', ['name' => $folder]))->required()->in([$folder])],
+                fn () => $plan('delete'))->icon(TablerIcon::Trash)->color('danger')->modalHeading("$folder: ".$text('delete'))->modalDescription($text('delete_info')),
+        ];
     }
 
     private function load(): void
@@ -134,8 +191,15 @@ class GameSettings extends ManagerPage
 
     public function content(Schema $schema): Schema
     {
+        $this->refreshWorlds();
+        $folders = array_column($this->worlds, 'folder');
         $worlds = array_map(fn (array $world) => Section::make($world['folder'])
+            ->key('world-'.md5($world['folder']))
             ->icon(TablerIcon::World)
+            ->description($world['folder'] === $this->active ? trans('minecraft-manager::strings.worlds.active') : null)
+            // Nether and End of a Paper world follow the world they belong to.
+            ->headerActions(in_array(preg_replace('/_(?:nether|the_end)\z/', '', $world['folder']), array_diff($folders, [$world['folder']]), true)
+                ? [] : $this->worldActions($world['folder']))
             ->columns(['default' => 2, 'lg' => 4])
             ->schema(array_map(fn (string $key) => TextEntry::make("$world[folder].$key")
                 ->label(trans("minecraft-manager::strings.worlds.$key"))
@@ -149,19 +213,39 @@ class GameSettings extends ManagerPage
                 }), ['version', 'played', 'difficulty', 'seed'])), $this->worlds);
 
         return $schema->components([
+            Section::make()->poll(fn () => $this->pollingInterval())->visible(fn () => $this->busy())->schema([$this->statusEntries()]),
             TextEntry::make('missing')
                 ->hiddenLabel()
                 ->state(trans('minecraft-manager::strings.settings.missing'))
                 ->visible(fn () => $this->known === []),
             EmbeddedSchema::make('form'),
             Section::make(trans('minecraft-manager::strings.worlds.title'))
+                ->key('worlds')
+                ->headerActions([$this->importAction()])
                 ->schema($worlds ? [Grid::make(1)->schema($worlds)] : [TextEntry::make('none')->hiddenLabel()->state(trans('minecraft-manager::strings.worlds.none'))]),
         ]);
+    }
+
+    private function importAction(): Action
+    {
+        $text = fn (string $key) => trans("minecraft-manager::strings.worlds.$key");
+
+        return $this->worldAction('import', [
+            Select::make('archive')->label($text('archive'))->required()->placeholder($text('no_archive'))
+                ->options(fn () => rescue(function () {
+                    $names = array_keys(Worlds::archives(app(DaemonFileRepository::class)->setServer($this->server())->getDirectory('/')));
+
+                    return array_combine($names, $names);
+                }, [])),
+            TextInput::make('to')->label($text('new_name'))->maxLength(60)->required(),
+        ], fn (array $data) => Worlds::preview($this->server(), auth()->user(), 'import', $data['archive'], $data['to']))
+            ->icon(TablerIcon::FileUpload)->color('gray')->modalDescription($text('import_info'));
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            ...$this->recoveryActions(),
             Action::make('save')
                 ->label(trans('minecraft-manager::strings.actions.save'))
                 ->icon(TablerIcon::DeviceFloppy)

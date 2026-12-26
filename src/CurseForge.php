@@ -33,7 +33,7 @@ final class CurseForge
     private function get(string $path, array $params = []): array
     {
         if (!self::available()) {
-            throw new DomainException('CurseForge ist auf diesem Panel nicht eingerichtet.');
+            throw new Problem('curseforge_off');
         }
         $key = self::key();
         $data = Modrinth::fetch('curseforge', ($key !== '' ? 'https://api.curseforge.com/v1/' : 'https://api.curse.tools/v1/').$path,
@@ -48,7 +48,7 @@ final class CurseForge
     private static function number(string $id): int
     {
         if (!self::owns($id) || !Plan::validId($id)) {
-            throw new DomainException('Ungültige Referenz.');
+            throw new Problem('reference');
         }
 
         return (int) substr($id, 3);
@@ -88,7 +88,7 @@ final class CurseForge
     public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if ($pin !== null) {
-            throw new DomainException('Ungültige Referenz.');
+            throw new Problem('reference');
         }
         $project = $this->project($id, $loader === 'paper' ? 'plugin' : 'mod');
         $files = $this->get('mods/'.self::number($id).'/files', array_filter([
@@ -109,7 +109,7 @@ final class CurseForge
         $project = $this->get('mods/'.self::number($id))['data'];
         if (($project['id'] ?? null) !== self::number($id) || ($project['gameId'] ?? null) !== 432
             || ($project['classId'] ?? null) !== self::CLASSES[$type] || !is_string($project['name'] ?? null)) {
-            throw new DomainException('Dieses Projekt passt nicht zu diesem Server.');
+            throw new Problem('project_type');
         }
         if (($project['allowModDistribution'] ?? null) === false) {
             throw self::forbidden($project['name']);
@@ -124,7 +124,7 @@ final class CurseForge
         $files = $this->get('mods/'.self::number($id).'/files', ['pageSize' => 50])['data'];
         $files = array_filter($files, fn ($file) => is_int($file['serverPackFileId'] ?? null) && $file['serverPackFileId'] > 0);
         if (!$files) {
-            throw new DomainException('Der Autor bietet für dieses Modpack kein Serverpaket an.');
+            throw new Problem('no_server_pack');
         }
 
         return array_map(fn ($file) => ['server' => 'cf-'.$file['serverPackFileId']] + self::describe($file, $id, $kind), array_values($files));
@@ -144,7 +144,7 @@ final class CurseForge
         }
         if (!preg_match(self::address('zip'), $file['url']) || !is_int($file['size']) || $file['size'] < 100 || $file['size'] > Plan::MAX_TOTAL
             || !preg_match('/\A[a-f0-9]{40}\z/', $file['hashes']['sha1'])) {
-            throw new DomainException('Das Pack-Archiv ist zu groß oder hat keine gültige Prüfsumme.');
+            throw new Problem('pack_archive');
         }
 
         return ['url' => $file['url'], 'size' => $file['size'], 'hash' => $file['hashes']['sha1']];
@@ -157,7 +157,7 @@ final class CurseForge
 
     private static function forbidden(string $title): DomainException
     {
-        return new DomainException("$title: Der Autor erlaubt den Download nur direkt bei CurseForge. Lade die Datei dort herunter und kopiere sie selbst auf den Server.");
+        return new Problem('forbidden', ['name' => $title]);
     }
 
     private static function clientOnly(array $file): bool

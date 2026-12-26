@@ -47,11 +47,11 @@ final class Modrinth
     public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if (!Plan::validId($id) || ($pin !== null && !Plan::validId($pin))) {
-            throw new \DomainException('Ungültige Referenz.');
+            throw new Problem('reference');
         }
         $project = $this->get("project/$id", []);
         if (($project['id'] ?? null) !== $id || !in_array($project['server_side'] ?? null, ['required', 'optional'], true)) {
-            throw new \DomainException('Serverunterstützung nicht bestätigt.');
+            throw new Problem('server_side');
         }
         $versions = $pin ? [$this->get("version/$pin", [])] : $this->get("project/$id/version", [
             'loaders' => json_encode([$loader]), 'game_versions' => json_encode([$game]),

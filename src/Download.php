@@ -2,7 +2,6 @@
 
 namespace MinecraftManager;
 
-use DomainException;
 use Illuminate\Support\Facades\{Cache, Http};
 use RuntimeException;
 
@@ -27,7 +26,7 @@ final class Download
             $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(10)->withUserAgent(Modrinth::AGENT)
                 ->withHeaders(array_filter(['x-api-key' => CurseForge::key()]))->head($url);
             if (in_array($response->status(), [401, 403], true)) {
-                throw new DomainException('CurseForge verlangt für diesen Download einen gültigen API-Schlüssel.');
+                throw new Problem('download_key');
             }
             $target = $response->header('Location');
             if (!$response->redirect() || !preg_match('~\Ahttps://mediafilez\.forgecdn\.net/files/[^\\\\\s]+\z~D', $target)) {
@@ -119,17 +118,17 @@ final class Download
         $tail = self::request($url, max(0, $size - 65557), $size - 1);
         $end = strrpos($tail, "PK\x05\x06");
         if ($end === false || strlen($tail) < $end + 22) {
-            throw new DomainException('Das Archiv ist ungültig.');
+            throw new Problem('archive_invalid');
         }
         ['count' => $count, 'length' => $length, 'start' => $start] = unpack('vcount/Vlength/Vstart', $tail, $end + 10);
         if ($count > 20000 || $length > 8388608 || $length < 46 || $start + $length > $size) {
-            throw new DomainException('Das Archiv enthält zu viele Dateien.');
+            throw new Problem('archive_files');
         }
         $directory = self::request($url, $start, $start + $length - 1);
         $entries = [];
         for ($at = 0, $i = 0; $i < $count; $i++) {
             if (substr($directory, $at, 4) !== "PK\x01\x02" || strlen($directory) < $at + 46) {
-                throw new DomainException('Das Archiv ist ungültig.');
+                throw new Problem('archive_invalid');
             }
             $entry = unpack('vmethod/x8/Vpacked/Vsize/vname/vextra/vcomment/x8/Voffset', $directory, $at + 10);
             $name = substr($directory, $at + 46, $entry['name']);
@@ -182,7 +181,7 @@ final class Download
         }
         $manifest = isset($all[$index]) ? json_decode(self::read($url, $size, $all[$index], 4194304) ?? '', true) : null;
         if (!is_array($manifest)) {
-            throw new DomainException('Das Pack enthält kein gültiges Manifest.');
+            throw new Problem('manifest');
         }
 
         return compact('manifest', 'entries');

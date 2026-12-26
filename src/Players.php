@@ -4,7 +4,6 @@ namespace MinecraftManager;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
-use DomainException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -60,10 +59,7 @@ final class Players
     /** Main world as set in server.properties. */
     private static function world(DaemonFileRepository $fs, array $root): ?string
     {
-        $world = 'world';
-        if (in_array('server.properties', $root, true)) {
-            $world = Properties::parse($fs->getContent('/server.properties', 262144))['level-name'] ?? $world;
-        }
+        $world = Worlds::active($fs, $root);
 
         return !str_contains($world, '..') && in_array($world, $root, true) ? $world : null;
     }
@@ -116,12 +112,12 @@ final class Players
         $world = self::world($fs, array_column($fs->getDirectory('/'), 'name'));
         $folder = $world === null ? null : self::folder($fs, $world);
         if (!self::uuid($uuid) || $folder === null) {
-            throw new DomainException('Für diesen Spieler sind keine Daten gespeichert.');
+            throw new Problem('player_none');
         }
         try {
             return self::describe(Nbt::read($fs->getContent("$folder/$uuid.dat", 4194304)));
         } catch (Throwable) {
-            throw new DomainException('Die gespeicherten Daten dieses Spielers sind nicht lesbar.');
+            throw new Problem('player_unreadable');
         }
     }
 
@@ -165,7 +161,7 @@ final class Players
     public static function command(string $action, string $name, ?string $reason = null): string
     {
         if (!self::validName($name)) {
-            throw new DomainException('Dieser Spielername ist ungültig.');
+            throw new Problem('player_name');
         }
         $reason = trim(mb_substr(preg_replace('/[\p{C}\s]+/u', ' ', $reason ?? '') ?? '', 0, 100));
 

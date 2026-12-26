@@ -2,8 +2,6 @@
 
 namespace MinecraftManager;
 
-use DomainException;
-
 final class Plan
 {
     public const MAX_FILE = 536870912;
@@ -21,7 +19,7 @@ final class Plan
         $version = $v['id'] ?? null;
         if (!self::validId($id) || !self::validId($version) || !Paper::release([$v], $id, $game, $loader)
             || !is_string($v['version_number'] ?? null) || !is_array($v['dependencies'] ?? null)) {
-            throw new DomainException('Kein passendes stabiles Release für diese Minecraft-Version und Software.');
+            throw new Problem('no_release');
         }
         $files = array_filter($v['files'], fn ($f) => ($f['primary'] ?? false) === true);
         $file = reset($files);
@@ -33,7 +31,7 @@ final class Plan
         if (count($files) !== 1 || !is_string($url)
             || !preg_match($address, $url)
             || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE || $hash === null) {
-            throw new DomainException('Dateiquelle, Größe oder Prüfsumme nicht freigegeben.');
+            throw new Problem('file_refused');
         }
         $requires = $conflicts = [];
         foreach ($v['dependencies'] as $dep) {
@@ -44,14 +42,14 @@ final class Plan
             $target = $dep['project_id'] ?? null;
             $pin = $dep['version_id'] ?? null;
             if (!self::validId($target) || ($pin !== null && !self::validId($pin))) {
-                throw new DomainException('Abhängigkeit ohne eindeutiges Projekt.');
+                throw new Problem('dependency_project');
             }
             if ($type === 'incompatible') {
                 $conflicts[] = $target;
             } elseif ($type === 'required' && !array_key_exists($target, $requires)) {
                 $requires[$target] = $pin;
             } else {
-                throw new DomainException('Unklare Abhängigkeit.');
+                throw new Problem('dependency_unclear');
             }
         }
 
@@ -64,7 +62,7 @@ final class Plan
     public static function change(array $before, string $action, string $id, callable $resolve): array
     {
         if (!self::validId($id)) {
-            throw new DomainException('Unbekanntes Projekt.');
+            throw new Problem('project_unknown');
         }
         $after = $before;
         if ($action === 'install') {
@@ -74,13 +72,13 @@ final class Plan
                 [$key, $pin] = array_pop($pending);
                 if (!$first && isset($after[$key])) {
                     if ($pin !== null && $after[$key]['version'] !== $pin) {
-                        throw new DomainException('Abweichende Version einer vorhandenen Bibliothek.');
+                        throw new Problem('dependency_version');
                     }
                     continue;
                 }
                 $file = $resolve((string) $key, $pin);
                 if ($file['id'] !== (string) $key || ($pin !== null && $pin !== $file['version'])) {
-                    throw new DomainException('Abhängigkeit passt nicht zum Ziel.');
+                    throw new Problem('dependency_target');
                 }
                 if (!$first && $pin === null && ($twin = self::twin($file, $after)) !== null) {
                     // The library is already there from the other catalog, and two copies would keep the server from starting.
@@ -94,11 +92,11 @@ final class Plan
                 }
                 $first = false;
                 if (isset($before[$key]) && $before[$key]['version'] === $file['version']) {
-                    throw new DomainException('Diese Version ist bereits vorhanden.');
+                    throw new Problem('same_version');
                 }
                 $after[$key] = $file;
                 if (count($after) > self::MAX_ENTRIES) {
-                    throw new DomainException('Es lassen sich höchstens '.self::MAX_ENTRIES.' Plugins oder Mods verwalten.');
+                    throw new Problem('max_entries', ['count' => self::MAX_ENTRIES]);
                 }
                 foreach ($file['requires'] as $dependency => $required) {
                     $pending[] = [$dependency, $required];
@@ -111,11 +109,11 @@ final class Plan
                 $after[$id]['enabled'] = $action === 'enable';
             }
         } else {
-            throw new DomainException('Aktion nicht verfügbar.');
+            throw new Problem('action');
         }
 
         if ($before === $after) {
-            throw new DomainException('Keine Änderung.');
+            throw new Problem('no_change');
         }
         self::validate($after);
 
@@ -128,7 +126,7 @@ final class Plan
         $visit = function ($key) use (&$visit, &$visited, $after) {
             if (isset($visited[$key])) {
                 if (!$visited[$key]) {
-                    throw new DomainException('Zyklische Abhängigkeit.');
+                    throw new Problem('dependency_cycle');
                 }
                 return;
             }
@@ -137,25 +135,25 @@ final class Plan
             foreach ($file['requires'] as $dep => $pin) {
                 if (!isset($after[$dep]) || ($file['enabled'] && !$after[$dep]['enabled'])
                     || ($pin !== null && $after[$dep]['version'] !== $pin)) {
-                    throw new DomainException('Eine benötigte Bibliothek fehlt oder würde deaktiviert.');
+                    throw new Problem('dependency_missing');
                 }
                 $visit($dep);
             }
             foreach ($file['conflicts'] as $conflict) {
                 if ($file['enabled'] && ($after[$conflict]['enabled'] ?? false)) {
-                    throw new DomainException('Diese Plugins oder Mods sind nicht miteinander kompatibel.');
+                    throw new Problem('conflicting');
                 }
             }
             $visited[$key] = true;
         };
         foreach ($after as $key => $file) {
             if ($file['enabled'] && self::twin($file, array_filter($after, fn ($other) => $other['enabled'])) !== null) {
-                throw new DomainException("{$file['title']} ist schon aus dem anderen Katalog installiert. Entferne den Eintrag zuerst.");
+                throw new Problem('twin', ['name' => $file['title']]);
             }
             $visit($key);
         }
         if (count($after) > self::MAX_ENTRIES || array_sum(array_column($after, 'size')) > self::MAX_TOTAL) {
-            throw new DomainException('Es lassen sich höchstens '.self::MAX_ENTRIES.' Plugins oder Mods mit zusammen 2 GiB verwalten.');
+            throw new Problem('max_total', ['count' => self::MAX_ENTRIES]);
         }
     }
 

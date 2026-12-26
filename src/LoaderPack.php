@@ -4,7 +4,6 @@ namespace MinecraftManager;
 
 use App\Models\{Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
-use DomainException;
 use RuntimeException;
 
 final class LoaderPack
@@ -18,7 +17,7 @@ final class LoaderPack
     public static function wanted(string $path): bool
     {
         if (strlen($path) > 230 || !mb_check_encoding($path, 'UTF-8') || preg_match('~[\x00-\x1f\\\\:*?"<>|]|(?:^|/)\.{1,2}(?:/|$)|//|^/|/$~', $path)) {
-            throw new DomainException('Das Pack enthält einen ungültigen Dateipfad.');
+            throw new Problem('pack_path');
         }
         $folder = explode('/', $path)[0];
 
@@ -36,17 +35,17 @@ final class LoaderPack
         $needs = $index['dependencies'] ?? null;
         if (($index['game'] ?? null) !== 'minecraft' || ($index['formatVersion'] ?? null) !== 1 || !is_array($needs)
             || !is_array($index['files'] ?? null)) {
-            throw new DomainException('Das Pack enthält kein gültiges Manifest.');
+            throw new Problem('manifest');
         }
         if (!$loader || !is_string($needs[$loader] ?? null) || count($needs) !== 2 || !LoaderProfiles::valid($needs['minecraft'] ?? null)) {
-            throw new DomainException('Dieses Pack braucht eine andere Software: '.implode(', ', array_map(fn ($name, $version) => "$name $version", array_keys($needs), $needs)).'.');
+            throw new Problem('pack_software', ['needs' => implode(', ', array_map(fn ($name, $version) => "$name $version", array_keys($needs), $needs))]);
         }
 
         $files = [];
         foreach ($index['files'] as $entry) {
             $path = $entry['path'] ?? '';
             if (!is_string($path)) {
-                throw new DomainException('Das Pack enthält einen ungültigen Dateipfad.');
+                throw new Problem('pack_path');
             }
             if (!self::wanted($path) || ($entry['env']['server'] ?? 'required') === 'unsupported') {
                 continue;
@@ -56,10 +55,10 @@ final class LoaderPack
             $size = $entry['fileSize'] ?? null;
             $hash = $entry['hashes']['sha512'] ?? '';
             if (!$urls) {
-                throw new DomainException(basename($path).' liegt nicht bei Modrinth. Packs mit fremden Downloadquellen werden nicht unterstützt.');
+                throw new Problem('pack_source', ['file' => basename($path)]);
             }
             if (!is_int($size) || $size < 1 || $size > Plan::MAX_FILE || !is_string($hash) || !preg_match('/\A[a-f0-9]{128}\z/', $hash) || isset($files[$path])) {
-                throw new DomainException(basename($path).' ist zu groß oder hat keine gültige Prüfsumme.');
+                throw new Problem('file_unusable', ['file' => basename($path)]);
             }
             $files[$path] = ['url' => reset($urls)] + compact('hash', 'size');
         }
@@ -69,7 +68,7 @@ final class LoaderPack
             foreach (array_keys($layers) as $prefix) {
                 if (str_starts_with($name, $prefix) && self::wanted($path = substr($name, strlen($prefix)))) {
                     if ($size > Plan::MAX_FILE) {
-                        throw new DomainException(basename($path).' ist zu groß.');
+                        throw new Problem('file_large', ['file' => basename($path)]);
                     }
                     $layers[$prefix][$path] = ['entry' => $name, 'size' => $size];
                 }
@@ -91,10 +90,10 @@ final class LoaderPack
         $loaders = array_filter((array) ($index['minecraft']['modLoaders'] ?? []), fn ($loader) => ($loader['primary'] ?? false) === true);
         $loader = reset($loaders)['id'] ?? null;
         if (!LoaderProfiles::valid($game) || !is_string($loader)) {
-            throw new DomainException('Das Pack enthält kein gültiges Manifest.');
+            throw new Problem('manifest');
         }
         if (!preg_match('/\A([a-z]+)-(\d[\d.]*)\z/', $loader, $match) || $match[1] !== $kind || !isset(LoaderProfiles::KINDS[$kind]['pack'])) {
-            throw new DomainException("Dieses Pack braucht eine andere Software: $loader für Minecraft $game.");
+            throw new Problem('pack_software', ['needs' => "$loader, minecraft $game"]);
         }
         $entries = array_filter($entries, fn ($name) => !str_starts_with($name, '__MACOSX/'), ARRAY_FILTER_USE_KEY);
         // Some authors pack the server folder itself instead of its contents.
@@ -104,14 +103,14 @@ final class LoaderPack
         foreach ($entries as $name => $size) {
             if (self::wanted($path = substr($name, strlen($prefix)))) {
                 if ($size > Plan::MAX_FILE) {
-                    throw new DomainException(basename($path).' ist zu groß.');
+                    throw new Problem('file_large', ['file' => basename($path)]);
                 }
                 $files[$path] = ['entry' => $name, 'size' => $size];
             }
         }
         // Such packages hold only the installer or a mod that loads the others.
         if (!self::mods($files) || count(self::mods($files)) * 4 < count((array) ($index['files'] ?? []))) {
-            throw new DomainException('Das Serverpaket dieses Modpacks enthält die Mods nicht. Es lädt sie erst mit einem eigenen Installationsprogramm nach, das hier nicht ausgeführt wird.');
+            throw new Problem('pack_installer');
         }
 
         return ['game' => $game, 'build' => $match[2], 'files' => self::bounded($files)];
@@ -121,7 +120,7 @@ final class LoaderPack
     {
         if (!$files || count($files) > self::MAX_FILES || array_sum(array_column($files, 'size')) > Plan::MAX_TOTAL
             || count(array_unique(array_map(mb_strtolower(...), array_keys($files)))) !== count($files)) {
-            throw new DomainException('Das Pack ist leer, zu groß oder enthält doppelte Dateinamen.');
+            throw new Problem('pack_size');
         }
 
         return $files;
@@ -179,26 +178,26 @@ final class LoaderPack
         $plan = Operations::basePlan($server, $user, 'loader-pack');
         $kind = LoaderProfiles::kind($server);
         if (!LoaderProfiles::packs($server)) {
-            throw new DomainException('Modpacks gibt es nur für Fabric, Forge und NeoForge.');
+            throw new Problem('pack_kinds');
         }
         $before = $after = Operations::inventory($server->uuid);
         $loaderBefore = Operations::loaderPack($server->uuid);
         $loaderAfter = $runtime = null;
         if ($remove && !$loaderBefore) {
-            throw new DomainException('Kein Modpack installiert.');
+            throw new Problem('pack_none');
         }
         if (!$remove) {
             if (!Plan::validId($reference) || ($loaderBefore && $loaderBefore['id'] !== $reference)) {
-                throw new DomainException('Es ist bereits ein anderes Modpack installiert. Entferne es zuerst.');
+                throw new Problem('pack_other');
             }
             $world = RuntimeSwitch::world($server, $plan['game']);
             $pick = function (array $releases) use ($reference, $kind, $plan, $world, $loaderBefore): array {
                 $release = self::release($releases, $reference, $kind, $plan['game'], $world);
                 if (!$release) {
-                    throw new DomainException('Dieses Modpack hat keine stabile Version, die zu diesem Server passt.'.($world === null ? '' : " Die Welt wurde mit Minecraft $world gespeichert und lässt sich nicht mit älteren Versionen öffnen. Nutze für das Modpack einen Server ohne Welt."));
+                    throw new Problem($world === null ? 'pack_release' : 'pack_release_world', ['world' => $world]);
                 }
                 if (($loaderBefore['version'] ?? null) === $release['id']) {
-                    throw new DomainException('Dieses Modpack ist aktuell.');
+                    throw new Problem('pack_current');
                 }
 
                 return $release;
@@ -224,14 +223,14 @@ final class LoaderPack
         $catalog = app(Modrinth::class);
         $project = $catalog->get("project/$id", []);
         if (($project['id'] ?? null) !== $id || ($project['project_type'] ?? null) !== 'modpack') {
-            throw new DomainException('Unbekanntes Projekt.');
+            throw new Problem('project_unknown');
         }
         $release = $pick($catalog->get("project/$id/version", ['loaders' => json_encode([$kind])]));
         $files = array_values(array_filter($release['files'] ?? [], fn ($file) => ($file['primary'] ?? false) === true));
         $archive = ['url' => $files[0]['url'] ?? '', 'size' => $files[0]['size'] ?? 0, 'hash' => $files[0]['hashes']['sha512'] ?? ''];
         if (count($files) !== 1 || !preg_match("~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.mrpack\z~", $archive['url'])
             || !is_int($archive['size']) || $archive['size'] < 100 || $archive['size'] > Plan::MAX_TOTAL || !preg_match('/\A[a-f0-9]{128}\z/', $archive['hash'])) {
-            throw new DomainException('Das Pack-Archiv ist zu groß oder hat keine gültige Prüfsumme.');
+            throw new Problem('pack_archive');
         }
         ['manifest' => $index, 'entries' => $entries] = Download::contents($archive['url'], $archive['size']);
 
@@ -290,7 +289,7 @@ final class LoaderPack
         [$before, $after] = [$before['files'] ?? [], $after['files'] ?? []];
         foreach ($inventory as $id => $file) {
             if (in_array((string) $id, $projects, true) || ($file['enabled'] && Paper::duplicate(self::mods($after), Plan::names($file)))) {
-                throw new DomainException("{$file['title']} ist bereits einzeln installiert und gehört auch zum Modpack. Entferne die Mod zuerst.");
+                throw new Problem('pack_duplicate', ['name' => $file['title']]);
             }
         }
         $added = array_diff(self::mods($after), self::mods($before));
@@ -300,7 +299,7 @@ final class LoaderPack
         }
         $own = array_diff(Paper::jars($fs->getDirectory('/mods')), self::mods($before), array_map(Plan::filename(...), $inventory));
         if ($jar = Paper::duplicate($own, $added)) {
-            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner mods. Entferne die Datei zuerst.");
+            throw new Problem('own_file', ['file' => $jar, 'folder' => 'mods']);
         }
     }
 }

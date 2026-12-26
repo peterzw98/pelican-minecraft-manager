@@ -3,7 +3,6 @@
 namespace MinecraftManager;
 
 use App\Models\{Egg, Server};
-use DomainException;
 
 /** What each server software calls its settings in the official Pelican eggs. */
 final class LoaderProfiles
@@ -106,7 +105,7 @@ final class LoaderProfiles
     {
         $egg = Egg::whereIn('uuid', config("minecraft-manager.eggs.$kind", []))->first();
         if (!$egg || !in_array('minecraft', $egg->tags ?? [], true)) {
-            throw new DomainException('Für diese Software ist kein Egg freigegeben.');
+            throw new Problem('egg_missing');
         }
 
         return $egg;
@@ -126,7 +125,7 @@ final class LoaderProfiles
             $settings['FABRIC_VERSION'] = '1.1.0';
         }
         if (array_diff_key($settings, $defaults)) {
-            throw new DomainException('Die Variablen des Eggs passen nicht zu dieser Software.');
+            throw new Problem('egg_variables');
         }
         // A custom download address would silently override the selected version.
         if (isset($defaults['DL_PATH'])) {

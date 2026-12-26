@@ -6,7 +6,6 @@ use App\Enums\ServerState;
 use App\Models\{Egg, Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
 use App\Services\Servers\{ReinstallServerService, StartupModificationService};
-use DomainException;
 use RuntimeException;
 
 /** Changes the server software, its build or the Minecraft version through the install script of the egg. */
@@ -16,11 +15,11 @@ final class RuntimeSwitch
     {
         $plan = Operations::basePlan($server, $user, 'software');
         if (Operations::loaderPack($server->uuid)) {
-            throw new DomainException('Das installierte Modpack gibt die Version vor. Aktualisiere oder entferne es unter Modpacks.');
+            throw new Problem('pack_version');
         }
         $build = isset(LoaderProfiles::KINDS[$kind]['build']) ? $build : '';
         if ($kind === LoaderProfiles::kind($server) && $game === $plan['game'] && $build === LoaderProfiles::version($server)) {
-            throw new DomainException('Diese Version ist bereits installiert.');
+            throw new Problem('same_software');
         }
         $runtime = self::runtime($server, $kind, $game, $build);
         $before = Operations::inventory($server->uuid);
@@ -37,7 +36,7 @@ final class RuntimeSwitch
         foreach (Worlds::list($server) as $world) {
             $version = LoaderProfiles::valid($world['version']) ? $world['version'] : $game;
             if ($version === null) {
-                throw new DomainException('Die Minecraft-Version der Welt '.$world['folder'].' ist nicht erkennbar. Trage zuerst unter Startup eine feste Version ein.');
+                throw new Problem('world_unknown', ['world' => $world['folder']]);
             }
             $newest = $newest === null || version_compare($version, $newest, '>') ? $version : $newest;
         }
@@ -48,17 +47,17 @@ final class RuntimeSwitch
     public static function runtime(Server $server, string $kind, string $game, string $build): array
     {
         if (!isset(LoaderProfiles::KINDS[$kind])) {
-            throw new DomainException('Unbekannte Software.');
+            throw new Problem('software_unknown');
         }
         Versions::check($kind, $game, $build);
         $current = LoaderProfiles::kind($server);
         $world = self::world($server, LoaderProfiles::game($server));
         $related = self::related($kind, $current);
         if ($world !== null && !$related) {
-            throw new DomainException('Dieser Server hat schon eine Welt. Zwischen '.LoaderProfiles::KINDS[$current]['name'].' und '.LoaderProfiles::KINDS[$kind]['name'].' lässt sie sich nicht sicher übernehmen.');
+            throw new Problem('world_transfer', ['old' => LoaderProfiles::KINDS[$current]['name'], 'new' => LoaderProfiles::KINDS[$kind]['name']]);
         }
         if ($world !== null && version_compare($game, $world, '<')) {
-            throw new DomainException("Die Welt wurde mit Minecraft $world gespeichert und lässt sich nicht mit $game öffnen.");
+            throw new Problem('world_newer', ['world' => $world, 'game' => $game]);
         }
         if (!$related) {
             self::requireEmpty($server);
@@ -68,7 +67,7 @@ final class RuntimeSwitch
         $same = $egg->id === $server->egg_id;
         $image = $same && $game === LoaderProfiles::game($server) ? $server->image : ($egg->docker_images["Java $java"] ?? null);
         if (!$image) {
-            throw new DomainException("Minecraft $game braucht Java $java. Das freigegebene Egg bietet dieses Image nicht an.");
+            throw new Problem('java_image', ['game' => $game, 'java' => $java]);
         }
 
         return compact('kind', 'game', 'build', 'image') + [
@@ -104,10 +103,10 @@ final class RuntimeSwitch
                 continue;
             }
             if (!in_array($entry['name'], Worlds::OTHER, true)) {
-                throw new DomainException("Der Ordner {$entry['name']} ist unbekannt und könnte Weltdaten enthalten. Verschiebe oder lösche ihn zuerst.");
+                throw new Problem('folder_unknown', ['folder' => $entry['name']]);
             }
             if (in_array($entry['name'], ['mods', 'plugins'], true) && $fs->getDirectory('/'.$entry['name'])) {
-                throw new DomainException("Der Ordner {$entry['name']} ist nicht leer. Entferne zuerst alle Plugins oder Mods.");
+                throw new Problem('folder_filled', ['folder' => $entry['name']]);
             }
         }
     }

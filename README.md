@@ -2,20 +2,24 @@
 
 Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Navigation von Minecraft-Servern. Welche Seiten erscheinen, hängt von der Software ab:
 
-| Seite | Paper | Fabric, Forge |
-|---|---|---|
-| Plugins | ja | nein |
-| Mods | nein | ja |
-| Modpacks | nein | ja |
-| Server-Software | ja | ja |
+| Seite | Paper, Purpur | Vanilla | Fabric, Forge, NeoForge | Quilt |
+|---|---|---|---|---|
+| Plugins | ja | nein | nein | nein |
+| Mods | nein | nein | ja | ja |
+| Modpacks | nein | nein | ja | nein |
+| Server-Software | ja | ja | ja | ja |
+| Spieleinstellungen | ja | ja | ja | ja |
+| Spieler | ja | ja | ja | ja |
 
 - **Plugins** und **Mods** durchsuchen Modrinth und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
-- **Modpacks** installiert und aktualisiert Modrinth-Packs.
-- **Server-Software** zeigt Loader, Spielversion und Docker-Image und wechselt zwischen Paper, Fabric und Forge.
+- **Modpacks** installiert, aktualisiert und entfernt Modrinth-Packs. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
+- **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
+- **Spieleinstellungen** ändert die gängigen Werte der `server.properties` und zeigt die vorhandenen Welten.
+- **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar.
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
 
-**Version 0.7.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 0.8.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
 
 ## Installation
 
@@ -25,33 +29,44 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 
 | Variable | Bedeutung |
 |---|---|
-| `MM_PAPER_EGGS` | UUIDs der Paper-Eggs, mit Komma getrennt. Ohne Eintrag bleiben die Seiten für Paper-Server ausgeblendet. |
-| `MM_FABRIC_EGG`, `MM_FORGE_EGG` | UUIDs der Eggs für Fabric und Forge |
+| `MM_PAPER_EGGS` | UUIDs der Paper-Eggs |
+| `MM_PURPUR_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
-| `DB_QUEUE_RETRY_AFTER` | Muss über 380 Sekunden liegen, zum Beispiel `450`. |
 
-Änderungen sind auf allen Servern möglich, die eines der eingetragenen Eggs verwenden. `MM_LAB_SERVER` und `MM_LOADER_SERVER` aus älteren Versionen haben keine Wirkung mehr.
+Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`. Bei `latest` bleibt der Katalog leer.
 
-Die Eggs brauchen das Tag `minecraft`. Paper-Eggs brauchen außerdem `PROJECT=paper` und eine feste `MINECRAFT_VERSION` wie `1.21.4`. Bei `latest` bleibt der Katalog leer.
+`DB_QUEUE_RETRY_AFTER` darf auf dem Standard von 90 Sekunden bleiben und muss über 80 liegen. Ältere Versionen verlangten `450`. Der Wert schadet nicht, nach einem Absturz des Workers beginnt das Zurücksetzen dann aber erst nach siebeneinhalb Minuten.
+
+## Rechte
+
+Besitzer und Administratoren dürfen alles. Unterbenutzer brauchen das Minecraft-Recht und die dazugehörigen Pelican-Rechte:
+
+| Recht | Erlaubt | Zusätzlich nötig |
+|---|---|---|
+| `minecraft.content` | Plugins, Mods und Modpacks ändern | Dateien lesen, anlegen, ändern und löschen, Backups sehen und erstellen |
+| `minecraft.software` | Software wechseln, auch durch ein Modpack | Alles aus der Zeile darüber, Startvariablen und Docker-Image ändern, Server neu installieren |
+| `minecraft.settings` | Spieleinstellungen speichern | Dateien ändern |
+| `minecraft.players` | Spieler verwalten | Konsolenbefehle senden |
+
+Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 
 ## Verhalten
 
-- Änderungen darf nur der Besitzer des Servers vornehmen. Alle anderen mit Leserecht sehen Bestand und Katalog ohne Aktionen.
-- Der Server muss gestoppt sein und wird vom Plugin nicht gestartet.
+- Für Änderungen an Software, Plugins und Mods muss der Server gestoppt sein. Bis zum Abschluss lehnt Wings jeden Start ab, auch den aus Zeitplänen.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
+- Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
 - Heruntergeladen wird nur vom Modrinth-CDN und nur mit passender SHA-512-Prüfsumme.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
-- Fehlen installierte Dateien, zum Beispiel nach einem eingespielten Backup, gleicht die nächste Aktion die Liste mit dem Ordner ab.
-- Wurde der Inhalt einer installierten Datei verändert, bricht die Änderung ab. Das gilt auch für mitgelieferte Konfigurationen eines Modpacks.
-- Während einer Änderung den Server nicht starten. Das Panel verhindert das nicht, und ein Start kann die Änderung mittendrin unterbrechen.
+- Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
+- Eine Welt lässt sich nur auf neuere Minecraft-Versionen übernehmen. Zwischen verschiedenen Softwarearten geht das nur bei Paper und Purpur.
 
 ## Grenzen
 
-- Höchstens acht verwaltete Plugins oder Mods, 16 MiB je Datei und 32 MiB insgesamt
-- Modpacks nur mit exakt der Loader-Version des Servers, bis 128 MiB, ohne Skripte und nur mit statischen Konfigurationsdateien
-- Fabric, Forge und Softwarewechsel nur für Minecraft 1.21.1 mit Java 21
-- Softwarewechsel nur auf Servern ohne Welt
-- Kein automatischer Rollback nach einem Schreibfehler. Die Änderung bleibt als „Unterbrochen“ gesperrt, bis die Dateien geprüft sind.
+- Höchstens 100 verwaltete Plugins oder Mods, 512 MiB je Datei und 2 GiB insgesamt
+- Modpacks bis 6000 Dateien und nur mit Dateien vom Modrinth-CDN. Quilt-Packs werden nicht unterstützt.
+- Minecraft ab 1.16.5, Purpur ab 1.17, Forge nur bis zu den 1.x-Versionen, weil das Egg für 26.x keine Startdateien anlegt
+- Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
+- Welten werden nur angezeigt, nicht umbenannt oder gelöscht.
 
 ## Tests
 

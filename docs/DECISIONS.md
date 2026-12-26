@@ -12,6 +12,11 @@
 | 06 | Risikogestufte Sicherung | Reversible Änderungen mit optionaler Sicherung. Bei möglicher Weltänderung erzwingt der Manager ein geprüftes Backup oder blockiert. |
 | 07 | Gespeicherte Inventare zuerst | Ohne zusätzliche Serverkomponente nutzbar. Live-Werte und spezielle Mod-Darstellung später je Quelle qualifizieren. |
 | 08 | GPL-3.0-only als Lizenzvorschlag | Passt zur geplanten offenen Entwicklung und zu möglichen GPLv3-Komponenten. Vor Veröffentlichung bestätigen. |
+| 09 | Softwarewechsel über das Egg der Zielsoftware und dessen Installer (0.8.0) | Ersetzt die Zurückhaltung aus Nr. 02 und aus der [Egg-Strategie](EGG_STRATEGY.md). Der Betreiber legt die erlaubten Eggs in der Umgebung fest. Vorher entsteht ein Backup, bei einem Fehler kehren Egg, Variablen, Image und Dateien zurück. |
+| 10 | Startsperre über die Serverkonfiguration (0.8.0) | Wings fragt das Panel vor jedem Start. Während einer Änderung meldet das Plugin den Server dort als gesperrt. Dateizugriffe per SFTP verhindert das nicht. |
+| 11 | Eigene Rechte für Unterbenutzer (0.8.0) | Vier Rechte in der Gruppe `minecraft`, jeweils zusätzlich zu den passenden Pelican-Rechten. |
+| 12 | Kein Welt-Downgrade, Welten nur zwischen Paper und Purpur (0.8.0) | Minecraft kann neuere Welten nicht mit älteren Versionen öffnen. Zwischen anderen Softwarearten unterscheiden sich Weltordner und Inhalte. |
+| 13 | Plugin-Packs für Paper entfallen (0.8.0) | Modpacks gibt es nur für Mod-Loader. Bereits installierte Plugins aus solchen Packs bleiben als einzelne Plugins erhalten. |
 
 ## Umfang der Freigabe
 

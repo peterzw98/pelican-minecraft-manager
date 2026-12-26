@@ -208,13 +208,17 @@ final class Files
 
             return $local;
         }
-        $archive = Download::file($file['archive'], $until);
-        if ($archive === null) {
-            unlink($local);
+        // Verifying the archive is expensive, so it happens once and not for each of its files.
+        $zip = $this->archives[$file['archive']['hash']] ?? null;
+        if ($zip === null) {
+            $archive = Download::file($file['archive'], $until);
+            if ($archive === null) {
+                unlink($local);
 
-            return null;
+                return null;
+            }
+            $zip = $this->archives[$file['archive']['hash']] = self::open($archive);
         }
-        $zip = $this->archives[$archive] ??= self::open($archive);
         file_put_contents($local, $zip->getStream($file['entry']));
 
         return $local;

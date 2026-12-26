@@ -88,3 +88,29 @@ Mit Zustimmung des Betreibers zur Minecraft-EULA liefen Paper 1.21.4 auf MM-Lab 
 Vorschau für jeweils zwölf beliebte Einträge: Paper-Plugins 8 installierbar, 3 bereits vorhanden, 1 ohne passendes Release. Forge-Mods 10 von 12. Forge-Modpacks 1 von 12.
 
 Die Welten waren frisch erzeugt und klein, 6 bis 13 MB. Fabric wurde nicht gestartet, und es waren keine Spieler verbunden.
+
+## Ergänzung zu 0.8.0
+
+Geprüft über Panel, Queue und Wings auf MM-Lab (Paper, Welt), MM-Modded (Forge, Welt) und MM-Control (ohne Welt). MM-Control wurde ohne EULA-Zustimmung jeweils nur bis zur EULA-Abfrage gestartet.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Installer | Purpur 1.21.4, Vanilla 26.3, Quilt 1.21.1, Fabric 26.3, Forge 1.16.5 und 1.20.1 und NeoForge 1.21.1 installiert, 20 bis 90 Sekunden. Die drei Forge- und NeoForge-Versionen starteten bis zur EULA-Abfrage. Bei Fabric ist nur der Start von Java belegt, Quilt lieferte kein Protokoll, Purpur und Vanilla wurden nicht bis dorthin geprüft. |
+| Paper-Update mit Welt | 1.21.4 auf 1.21.8 mit drei Plugins. Welt vor dem Start bytegleich, danach Markierungsblock vorhanden. |
+| Unzulässige Wechsel | Downgrade auf 1.20.6 und Wechsel von Paper zu Fabric mit Welt abgelehnt. |
+| Modpack mit anderem Loader | Forge 52.1.0 auf 52.1.8 samt Pack neben der Welt installiert. Welt bytegleich, Server gestartet, Markierungsblock vorhanden. |
+| Großes Modpack | Cobblemon Official für NeoForge mit 2464 Dateien. Erster Lauf 828 Sekunden, weil das Archiv für jede Datei neu geprüft wurde. Nach der Korrektur 54 Sekunden, dabei war die Software schon passend installiert. |
+| Rückrollen | Falsche Prüfsumme, halb geschriebene Änderung und gescheiterter Installer führten jeweils zum vorherigen Stand. |
+| Abgestürzter Worker | Auftrag halb ausgeführt und nicht zurückgegeben. Nach Ablauf der Queue-Frist wurde von selbst zurückgerollt. Die Frist wurde für den Test verkürzt. |
+| Gescheitertes Rückrollen | Server blieb gesperrt, ein Start wurde abgelehnt. Erneuter Versuch und Freigabe geprüft. |
+| Unterbenutzer | Änderung mit passendem Recht ausgeführt. Nach Entzug des Rechts in der Warteschlange abgelehnt. |
+| Speicherplatz | Pack mit 656 MB Bedarf auf einem Server mit 494 MB frei vor dem Start abgelehnt. |
+| Spieler | Whitelist, OP, Sperren und Entsperren über die Seite an den laufenden Paper-Server geschickt und in den Dateien bestätigt. |
+| Spieleinstellungen | Umlaute, Sonderzeichen, Zahlen und Schalter gespeichert, alle übrigen Zeilen unverändert. Ungültige Werte und zwischenzeitlich geänderte Datei abgelehnt. |
+| Browser | Neue Seiten hell und dunkel, Spieler und Einstellungen zusätzlich bei 375 Pixeln Breite. |
+
+Vorschau für jeweils zwölf beliebte Modpacks auf einem Server ohne Welt: Forge 11, NeoForge 11, Fabric 10. Das Speicherlimit des Testservers war dafür ausgeblendet. Mit 0.7.0 war es bei Forge eines von zwölf.
+
+Dabei gefunden und behoben: Reste der alten Software störten den Quilt-Installer. Ältere Adressen des Modrinth-CDN wurden abgelehnt. Eine Fehlerseite anstelle der server.jar galt als erfolgreiche Installation. Nach einem Update des Plugins kannte ein laufender Worker die neuen Rechte erst nach einem Neustart.
+
+Nicht geprüft sind Mitspieler auf dem Server, Kick, Inventare aus echten Spielständen, Welten über 13 MB, ein voller Datenträger des Nodes und Server mit 26.x über den ersten Start hinaus.

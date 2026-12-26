@@ -25,7 +25,7 @@ Bezeichnungen sind fachliche Anforderungen. Die tatsächlichen Pelican-Policies 
 
 ## Fehlerfälle und Rückweg
 
-Die Auftragssperre schützt nur vor anderen Manageraufträgen. Panel-Konsole, Zeitpläne, SFTP und weitere Plugins können parallel ändern. Vor dem Austausch Stillstand, Wartungsfenster, Revision und Hashes erneut prüfen. Bei Drift neu planen. Für riskante Mehrdateiwechsel ohne ausreichende Exklusivität keine Freigabe.
+Die Auftragssperre schützt vor anderen Manageraufträgen und seit 0.8.0 vor Starts über Panel, API und Zeitpläne, weil Wings den Start ablehnt. Dateimanager, SFTP und weitere Plugins können weiterhin parallel ändern. Vor dem Austausch Stillstand, Wartungsfenster, Revision und Hashes erneut prüfen. Bei Drift neu planen. Für riskante Mehrdateiwechsel ohne ausreichende Exklusivität keine Freigabe.
 
 | Situation | Verhalten |
 |---|---|

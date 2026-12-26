@@ -1,28 +1,23 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 26.12.2026, Version 0.7.0
+## Stand am 26.12.2026, Version 0.8.0
 
 | Phase | Stand | Was fehlt |
 |---|---|---|
 | P0 Integration | Fertig | Fremdspiel nur im Filtertest geprüft, nicht mit echtem Server |
 | P1 Lesen | Fertig | Nichts Wesentliches |
-| P2 Plugins | Weitgehend fertig | Tests für vollen Datenträger, Rechteentzug und abgestürzten Worker mitten im Schreiben. Ein Update auf eine neuere Version lief zuletzt in 0.2.0. |
-| P3 Software | Teilweise | Wechsel des Paper-Builds und der Spielversion, Vanilla, Purpur, Java-Auswahl, Konfiguration und Weltübersicht |
-| P4 Mods und Packs | Teilweise | Andere Loader- und Spielversionen, geänderte Konfigurationen erhalten, Quilt und NeoForge |
-| P5 Spieler | Nicht begonnen | Alles |
+| P2 Plugins | Fertig | Verhalten bei vollem Datenträger des Nodes, geprüft ist nur das Limit des Servers |
+| P3 Software | Fertig | Forge für Minecraft 26.x, Welten umbenennen, löschen oder hochladen |
+| P4 Mods und Packs | Weitgehend fertig | Quilt-Packs, Packs mit Dateien außerhalb von Modrinth |
+| P5 Spieler | Erster Umfang fertig | Test mit echten Mitspielern, Skins und Item-Bilder, Verlauf der Anmeldungen |
 | P6 Ausbau | Nicht begonnen | Alles |
 
 ### Nächste Schritte nach Nutzen
 
-1. **Loader-Version des Modpacks übernehmen.** Von zwölf beliebten Forge-Packs ließ sich eines installieren. Zehn scheiterten daran, dass Minecraft- oder Loader-Version nicht exakt passten.
-2. **Weitere Minecraft-Versionen für Fabric und Forge.** Bisher ist 1.21.1 fest eingebaut.
-3. **Geänderte Konfigurationen bei Pack-Updates erhalten.** Laut Code bricht ein Update ab, sobald der Server oder Betreiber eine mitgelieferte Datei geändert hat.
-4. **Grenze von acht Einträgen und 32 MiB anheben.** Dafür muss die Prüfung Dateien blockweise statt vollständig im Speicher lesen.
-5. **Server während einer Änderung gegen Starten sperren** und nach einem Schreibfehler automatisch zurückrollen.
-6. **Rechte für Unterbenutzer.** Bisher darf nur der Besitzer ändern.
-7. **P3 abschließen,** danach P5 beginnen.
-
-Vor einem Produktiveinsatz sollten mindestens Punkt 5 und die offenen Fehlertests aus P2 erledigt sein.
+1. **Mit echten Mitspielern testen.** Spielerliste, Kick und gespeicherte Inventare wurden bisher nur mit Testdaten geprüft.
+2. **Fehlermeldungen übersetzen.** Meldungen aus der Prüfung gibt es nur auf Deutsch.
+3. **Große, länger bespielte Welten testen.** Backups und Rückwege wurden nur mit Welten bis 13 MB geprüft.
+4. **Quilt-Packs** und danach P6, zum Beispiel Hangar als zweite Quelle.
 
 ## Machbarkeit
 

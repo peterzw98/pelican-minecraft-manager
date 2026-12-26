@@ -142,15 +142,16 @@ final class RuntimeSwitch
         if ($server->status === ServerState::Installing) {
             return false;
         }
-        $names = array_column(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/'), 'name');
+        $files = array_column(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/'), 'mime', 'name');
         $jar = $runtime['environment']['SERVER_JARFILE'] ?? 'server.jar';
         $modern = version_compare($runtime['game'] ?? '99', '1.17', '>=');
         $expected = match (true) {
             $runtime['kind'] === 'neoforge', $runtime['kind'] === 'forge' && $modern => ['unix_args.txt', 'libraries'],
             default => [$jar],
         };
-        // The scripts of some eggs report success even if a download failed.
-        if ($server->status !== null || array_diff($expected, $names)) {
+        // The scripts of some eggs report success even if a download failed and only an error message was saved.
+        if ($server->status !== null || array_diff($expected, array_keys($files))
+            || (in_array($jar, $expected, true) && !preg_match('~java-archive|zip~', $files[$jar] ?? ''))) {
             throw new RuntimeException('Installation failed');
         }
 

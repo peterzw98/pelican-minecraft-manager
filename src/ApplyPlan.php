@@ -3,15 +3,24 @@
 namespace MinecraftManager;
 
 use App\Enums\BackupStatus;
+use App\Exceptions\Service\Backup\TooManyBackupsException;
 use App\Models\{Backup, Server, User};
-use App\Repositories\Daemon\DaemonFileRepository;
 use App\Services\Backups\InitiateBackupService;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use DomainException;
 use Illuminate\Bus\Queueable;
-use Illuminate\Support\Facades\{DB, Http};
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Throwable;
 
+/**
+ * Carries out one change. Each run does a limited amount of work and queues the next one, so that long backups,
+ * installations and downloads neither block the queue nor hit its time limit.
+ *
+ * queued → checking → backup → download → installing → writing → done
+ * An error before anything was changed ends as failed-*. Later errors lead to rollback → reinstalling → reverted.
+ */
 final class ApplyPlan implements ShouldQueue
 {
     use Queueable;
@@ -20,7 +29,7 @@ final class ApplyPlan implements ShouldQueue
     public int $timeout = 80;
     public bool $failOnTimeout = true;
 
-    private string $folder = 'plugins';
+    private const BUDGET = 20;
 
     public function __construct(public int $operation) {}
 
@@ -29,9 +38,28 @@ final class ApplyPlan implements ShouldQueue
         return DB::table('mm_operations')->where('id', $this->operation)->whereNotNull('active');
     }
 
-    private function phase(string $state, bool $release = false): void
+    private function phase(string $state, ?array $plan = null): void
     {
-        $this->row()->update(['state'=>$state, 'updated_at'=>now()] + ($release ? ['active'=>null] : []));
+        $this->row()->update(['state' => $state, 'updated_at' => now()] + ($plan ? ['plan' => json_encode($plan, JSON_THROW_ON_ERROR)] : []));
+    }
+
+    private function finish(string $state, array $plan): void
+    {
+        foreach (['loaderBefore', 'loaderAfter'] as $side) {
+            if (isset($plan[$side]['archive'])) {
+                @unlink(Download::path($plan[$side]['archive']));
+            }
+        }
+        $this->row()->update(['state' => $state, 'active' => null, 'updated_at' => now()]);
+        if ($server = Server::where('uuid', $plan['server'])->first()) {
+            Operations::unlock($server);
+        }
+    }
+
+    private function later(int $seconds = 0): void
+    {
+        $this->row()->update(['updated_at' => now()]);
+        dispatch((new self($this->operation))->delay($seconds));
     }
 
     private function recheck(array $plan): Server
@@ -42,207 +70,191 @@ final class ApplyPlan implements ShouldQueue
         return $server;
     }
 
-    private function verify(DaemonFileRepository $fs, array $files, array $extra = []): void
-    {
-        $dir = collect($fs->getDirectory('/'))->firstWhere('name', $this->folder);
-        if (!($dir['directory'] ?? false) || ($dir['symlink'] ?? true)) {
-            throw new RuntimeException('Directory');
-        }
-        $items = $fs->getDirectory('/'.$this->folder);
-        $expected = $extra;
-        foreach ($files as $file) {
-            $expected[Plan::filename($file)] = $file;
-        }
-        foreach ($items as $item) {
-            $name = $item['name'];
-            if (isset($expected[$name])) {
-                $file = $expected[$name];
-                if (!$item['file'] || $item['symlink'] || $item['size'] !== $file['size']
-                    || hash('sha512', $fs->getContent('/'.$this->folder.'/'.$name, $file['size'])) !== $file['hash']) {
-                    throw new RuntimeException('Drift');
-                }
-                unset($expected[$name]);
-            } elseif (preg_match('/\Amm-(?:[a-zA-Z0-9]{8}-[a-zA-Z0-9]{8}\.jar|[0-9a-f-]{36}-[a-zA-Z0-9]{8}\.part)/', $name)) {
-                // Files the owner added are left alone. Leftovers of this plugin point to an interrupted change.
-                throw new RuntimeException('Unexpected managed file');
-            }
-        }
-        if ($expected) {
-            throw new RuntimeException('Missing file');
-        }
-    }
-
-    public static function download(array $file): string
-    {
-        $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(15)
-            ->withUserAgent('Pelican-MinecraftManager/0.2.0')
-            ->withOptions(['decode_content'=>false, 'progress'=>static function ($total, $received) use ($file) {
-                if (max($total, $received) > $file['size']) {
-                    throw new RuntimeException('Size');
-                }
-            }])->get($file['url']);
-        $body = $response->body();
-        if (!$response->ok() || strlen($body) !== $file['size'] || !hash_equals($file['hash'], hash('sha512', $body))
-            || !str_starts_with($body, "PK\x03\x04")) {
-            throw new RuntimeException('Checksum');
-        }
-
-        return $body;
-    }
-
-    /** After manual repair, accept only an exact, fully verified endpoint. */
-    public function reconcile(Server $server, User $actor): void
-    {
-        $row = $this->row()->where('server', $server->uuid)->where('state', 'blocked')->firstOrFail();
-        $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
-        if (in_array($plan['action'], ['software', 'loader-pack'], true)) {
-            throw new RuntimeException('This operation requires operator recovery.');
-        }
-        Operations::guard($server, $actor, $plan);
-        $this->folder = LoaderProfiles::folder($server);
-        $fs = app(DaemonFileRepository::class)->setServer($server);
-        try {
-            $this->verify($fs, $plan['before']);
-            $state = 'reverted';
-        } catch (RuntimeException) {
-            $this->verify($fs, $plan['after']);
-            $state = 'done';
-        }
-        $this->row()->where('state', 'blocked')->update(['active'=>null, 'state'=>$state, 'updated_at'=>now()]);
-    }
-
-    /** Large worlds take longer than a job may run, so the worker is released while Wings writes the backup. */
-    private function continueLater(): void
-    {
-        $next = new self($this->operation);
-        $next->timeout = $this->timeout;
-        dispatch($next->delay(5));
-    }
-
-    private function backupFinished(string $uuid): bool
-    {
-        $backup = Backup::where('uuid', $uuid)->first();
-        if ($backup?->status === BackupStatus::Successful) {
-            return true;
-        }
-        $this->phase('backup');
-        if ($backup?->status !== BackupStatus::InProgress || $backup->created_at->lt(now()->subHours(3))) {
-            throw new RuntimeException('Backup incomplete');
-        }
-        $this->continueLater();
-
-        return false;
-    }
-
     public function handle(): void
     {
-        $resumed = false;
-        if (!$this->row()->where('state', 'queued')->update(['state'=>'checking', 'updated_at'=>now()])) {
-            $resumed = (bool) $this->row()->where('state', 'backup')->whereNotNull('backup')->update(['state'=>'checking', 'updated_at'=>now()]);
-            if (!$resumed) {
-                return;
-            }
+        $until = microtime(true) + self::BUDGET;
+        $row = $this->row()->first();
+        if (!$row) {
+            return;
         }
-        $row = $this->row()->firstOrFail();
         $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
-        if ($resumed && !$this->backupFinished($row->backup)) {
+        match ($row->state) {
+            'queued' => $this->start($row, $plan, $until),
+            'backup' => $this->backup($row, $plan, $until),
+            'download' => $this->download($plan, $until),
+            'installing' => $this->install($plan, $until),
+            'writing' => $this->write($plan, $until),
+            'rollback' => $this->rollback($plan, $until),
+            'reinstalling' => $this->reinstall($plan),
+            default => null,
+        };
+    }
+
+    private function start(object $row, array $plan, float $until): void
+    {
+        if (!$this->row()->where('state', 'queued')->update(['state' => 'checking', 'updated_at' => now()])) {
             return;
         }
         $server = $this->recheck($plan);
-        $this->folder = LoaderProfiles::folder($server);
-        if ((!$resumed && $plan['expires'] < time()) || $plan['before'] !== Operations::inventory($server->uuid)
-            || ($plan['packBefore'] ?? null) !== Operations::installedPack($server->uuid)) {
+        if ($plan['expires'] < time() || $plan['before'] !== Operations::inventory($server->uuid) || $plan['loaderBefore'] !== Operations::loaderPack($server->uuid)) {
             throw new RuntimeException('Expired');
         }
-        $fs = app(DaemonFileRepository::class)->setServer($server);
-        $special = in_array($plan['action'], ['software', 'loader-pack'], true);
-        if ($special && (int) config('queue.connections.database.retry_after') <= $this->timeout) {
-            throw new RuntimeException('Database queue retry_after must exceed worker timeout.');
-        }
-        if (!$special) {
-            if (!$plan['before'] && !collect($fs->getDirectory('/'))->contains('name', $this->folder)) {
-                $fs->createDirectory($this->folder, '/')->throw();
-            }
-            $this->verify($fs, $plan['before']);
+        if (!isset($plan['runtime'])) {
             Operations::rejectDuplicates($server, $plan['before'], $plan['after']);
         }
-        if ($plan['save'] && !$resumed) {
+        if ($plan['save']) {
+            try {
+                $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
+            } catch (TooManyBackupsException) {
+                throw new DomainException('Alle Backup-Plätze sind belegt. Lösche zuerst ein altes Backup.');
+            } catch (TooManyRequestsHttpException) {
+                throw new DomainException('Pelican erlaubt gerade kein weiteres Backup. Versuche es in einigen Minuten erneut.');
+            }
+            $this->row()->update(['backup' => $backup->uuid]);
             $this->phase('backup');
-            $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
-            $this->row()->update(['backup'=>$backup->uuid]);
-            $this->continueLater();
-            return;
-        }
+            $this->later(5);
 
-        if ($special) {
-            $this->recheck($plan);
-            if ($plan['action'] === 'software') {
-                $this->phase('writing');
-                RuntimeSwitch::apply($server, $plan);
-            } else {
-                LoaderPack::apply($server, $plan, fn () => $this->recheck($plan), fn () => $this->phase('writing'));
-            }
-            $this->phase('done', true);
             return;
-        }
-
-        $stage = $moves = $remove = [];
-        foreach ($plan['after'] as $id => $file) {
-            $old = $plan['before'][$id] ?? null;
-            if ($old && Plan::filename($old) === Plan::filename($file) && $old['hash'] === $file['hash']) {
-                continue;
-            }
-            if ($old && $old['version'] === $file['version'] && $old['hash'] !== $file['hash']) {
-                throw new RuntimeException('Published file changed under the same release');
-            }
-            if ($old && $old['version'] === $file['version']) {
-                $from = Plan::filename($old);
-            } else {
-                $from = 'mm-'.$row->request.'-'.$id.'.part';
-                $stage[$from] = $file;
-            }
-            $moves[] = ['from'=>$from, 'to'=>Plan::filename($file)];
-        }
-        foreach ($plan['before'] as $id => $old) {
-            if (($plan['after'][$id]['version'] ?? null) !== $old['version']) {
-                $remove[] = Plan::filename($old);
-            }
         }
         $this->phase('download');
-        $payloads = array_map(fn ($file) => self::download($file), $stage);
-        $this->recheck($plan);
-        $this->verify($fs, $plan['before']);
-        $this->phase('writing');
-        foreach ($payloads as $name => $body) {
-            $fs->putContent('/'.$this->folder.'/'.$name, $body)->throw();
+        $this->download($plan, $until);
+    }
+
+    private function backup(object $row, array $plan, float $until): void
+    {
+        $backup = Backup::where('uuid', $row->backup)->first();
+        if ($backup?->status === BackupStatus::Successful) {
+            $this->phase('download');
+            $this->download($plan, $until);
+
+            return;
         }
-        $this->verify($fs, $plan['before'], $stage);
-        $this->recheck($plan);
-        if ($moves) {
-            $fs->renameFiles('/'.$this->folder, $moves)->throw();
+        if ($backup?->status !== BackupStatus::InProgress || $backup->created_at->lt(now()->subHours(3))) {
+            throw new RuntimeException('Backup incomplete');
         }
-        if ($remove) {
-            $retired = [];
-            foreach ($plan['before'] as $old) {
-                if (in_array(Plan::filename($old), $remove, true)) {
-                    $retired[Plan::filename($old)] = $old;
-                }
+        $this->later(5);
+    }
+
+    private function download(array $plan, float $until): void
+    {
+        $server = $this->recheck($plan);
+        if ($plan['loaderAfter'] && $plan['loaderAfter'] !== $plan['loaderBefore']) {
+            $pack = LoaderPack::complete($plan['loaderAfter'], $until);
+            if ($pack === null) {
+                $this->later();
+
+                return;
             }
-            $this->verify($fs, $plan['after'], $retired);
-            $this->recheck($plan);
-            $fs->deleteFiles('/'.$this->folder, $remove)->throw();
+            $plan['loaderAfter'] = $pack;
         }
-        $this->verify($fs, $plan['after']);
-        $this->phase('done', true);
+        $plan['kept'] = (new Files($server))->check(Files::set($plan, 'before'), Files::set($plan, 'after'));
+        if (isset($plan['runtime'])) {
+            $plan['started'] = true;
+            $this->phase('installing', $plan);
+            RuntimeSwitch::begin($server, $plan['runtime']);
+        } else {
+            $this->phase('writing', $plan);
+        }
+        $this->later(isset($plan['runtime']) ? 5 : 0);
+    }
+
+    private function install(array $plan, float $until): void
+    {
+        $server = Server::where('uuid', $plan['server'])->firstOrFail();
+        if (!RuntimeSwitch::finished($server, $plan['runtime'])) {
+            if (!$this->withinLimit()) {
+                throw new RuntimeException('Installation timed out');
+            }
+            $this->later(5);
+
+            return;
+        }
+        if (LoaderProfiles::kind($server) !== $plan['runtime']['kind'] || LoaderProfiles::game($server) !== $plan['runtime']['game']) {
+            throw new RuntimeException('Software differs from plan');
+        }
+        $plan['game'] = $plan['runtime']['game'];
+        $plan['profile'] = Operations::profile($server);
+        $this->phase('writing', $plan);
+        $this->write($plan, $until);
+    }
+
+    private function write(array $plan, float $until): void
+    {
+        $server = $this->recheck($plan);
+        if ((new Files($server))->converge(Files::set($plan, 'after'), Files::set($plan, 'before'), $plan['kept'], $until)) {
+            $this->finish('done', $plan);
+        } else {
+            $this->later();
+        }
+    }
+
+    /** Runs without checking the permissions of the user again, because half a change must not stay behind. */
+    private function rollback(array $plan, float $until): void
+    {
+        $server = Server::where('uuid', $plan['server'])->firstOrFail();
+        if (!(new Files($server))->converge(Files::set($plan, 'before'), Files::set($plan, 'after'), $plan['kept'], $until)) {
+            $this->later();
+
+            return;
+        }
+        if (isset($plan['started'])) {
+            $plan['resumed'] = time();
+            $this->phase('reinstalling', $plan);
+            RuntimeSwitch::begin($server, $plan['previous']);
+            $this->later(5);
+
+            return;
+        }
+        $this->finish('reverted', $plan);
+    }
+
+    private function reinstall(array $plan): void
+    {
+        $server = Server::where('uuid', $plan['server'])->firstOrFail();
+        if (RuntimeSwitch::finished($server, $plan['previous'])) {
+            $this->finish('reverted', $plan);
+        } elseif ($plan['resumed'] < time() - 1200) {
+            throw new RuntimeException('Installation timed out');
+        } else {
+            $this->later(5);
+        }
+    }
+
+    private function withinLimit(): bool
+    {
+        // Counted from the end of the backup at the latest, which itself may take up to three hours.
+        $row = $this->row()->first();
+        $backup = $row->backup ? Backup::where('uuid', $row->backup)->value('completed_at') : null;
+
+        return now()->subMinutes(30)->lt($backup ?? $row->created_at);
+    }
+
+    /** Starts another attempt to undo an interrupted change. */
+    public function retry(Server $server): void
+    {
+        if ($this->row()->where('server', $server->uuid)->where('state', 'blocked')->update(['state' => 'rollback', 'updated_at' => now()])) {
+            dispatch(new self($this->operation));
+        }
     }
 
     public function failed(?Throwable $error): void
     {
-        $state = $this->row()->value('state');
-        if ($state === 'writing' || $state === 'blocked') {
-            $this->phase('blocked');
-        } elseif ($state) {
-            $this->phase('failed-'.$state, true);
+        $row = $this->row()->first();
+        if (!$row) {
+            return;
+        }
+        $plan = json_decode($row->plan, true);
+        if ($error instanceof DomainException) {
+            $plan['error'] = $error->getMessage();
+        }
+        if (in_array($row->state, ['installing', 'writing'], true)) {
+            $this->phase('rollback', $plan);
+            dispatch((new self($this->operation))->delay(3));
+        } elseif (in_array($row->state, ['rollback', 'reinstalling', 'blocked'], true)) {
+            $this->phase('blocked', $plan);
+        } else {
+            $this->phase($row->state, $plan);
+            $this->finish('failed-'.$row->state, $plan);
         }
     }
 }

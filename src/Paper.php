@@ -9,16 +9,6 @@ final class Paper
         return $uuid !== '' && in_array($uuid, $approved, true) && in_array('minecraft', $tags, true);
     }
 
-    public static function version(array $vars): ?string
-    {
-        $version = $vars['MINECRAFT_VERSION'] ?? null;
-        if (($vars['PROJECT'] ?? null) !== 'paper' || !is_string($version)) {
-            return null;
-        }
-
-        return preg_match('/\A\d{1,2}\.\d{1,2}(?:\.\d{1,2})?\z/', $version) ? $version : null;
-    }
-
     public static function jars(array $files): array
     {
         if (!array_is_list($files)) {

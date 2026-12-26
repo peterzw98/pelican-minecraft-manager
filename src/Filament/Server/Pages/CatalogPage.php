@@ -14,7 +14,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use MinecraftManager\{LoaderProfiles, Modrinth, Operations};
+use MinecraftManager\{LoaderProfiles, Modrinth};
 use Throwable;
 
 abstract class CatalogPage extends ManagerPage implements HasTable
@@ -107,9 +107,15 @@ abstract class CatalogPage extends ManagerPage implements HasTable
             ->emptyStateHeading(fn () => trans('minecraft-manager::strings.empty.'.match (true) {
                 $this->unreachable => 'unreachable',
                 $this->activeTab === 'installed' => 'installed',
-                Operations::game($this->server()) === null => 'version',
+                $this->game() === null => 'version',
                 default => 'results',
             }));
+    }
+
+    /** Minecraft version the catalog is limited to. Empty shows all versions, null means the version is not fixed. */
+    protected function game(): ?string
+    {
+        return LoaderProfiles::game($this->server());
     }
 
     private function entries(string $search, int $page): LengthAwarePaginator
@@ -125,12 +131,12 @@ abstract class CatalogPage extends ManagerPage implements HasTable
                 count($entries), self::PER_PAGE, $page);
         }
 
-        $game = Operations::game($server);
+        $game = $this->game();
         $result = ['items' => [], 'total' => 0];
         if ($game !== null) {
             try {
-                $result = app(Modrinth::class)->search(mb_substr($search, 0, 70), $game,
-                    LoaderProfiles::kind($server), $this->projectType(), $page, self::PER_PAGE);
+                $result = app(Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
+                    LoaderProfiles::catalog($server), $this->projectType(), $page, self::PER_PAGE);
             } catch (Throwable) {
                 $this->unreachable = true;
             }

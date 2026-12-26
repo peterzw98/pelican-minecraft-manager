@@ -9,6 +9,8 @@ use RuntimeException;
 
 final class Modrinth
 {
+    public const AGENT = 'Pelican-MinecraftManager/0.8.0';
+
     public function get(string $path, array $params): array
     {
         $key = 'mm:v2:'.hash('sha256', serialize([$path, $params]));
@@ -19,8 +21,8 @@ final class Modrinth
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent('Pelican-MinecraftManager/0.7.0')
-                ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(4)
+            $response = Http::withUserAgent(self::AGENT)
+                ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(8)
                 ->get('https://api.modrinth.com/v2/'.$path, $params);
 
             if ($response->status() === 429) {
@@ -55,11 +57,11 @@ final class Modrinth
     }
 
     /** @return array{items: array<string, array<string, mixed>>, total: int} */
-    public function search(string $query, string $game, string $loader, string $type, int $page = 1, int $limit = 20): array
+    public function search(string $query, ?string $game, string $loader, string $type, int $page = 1, int $limit = 20): array
     {
         $data = $this->get('search', [
             'query' => $query,
-            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ['versions:'.$game], ['server_side:required', 'server_side:optional']]),
+            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ...($game ? [['versions:'.$game]] : []), ['server_side:required', 'server_side:optional']]),
             'limit' => $limit,
             'offset' => (max(1, $page) - 1) * $limit,
         ]);

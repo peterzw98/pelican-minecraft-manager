@@ -15,11 +15,9 @@ class Modpacks extends CatalogPage
 
     protected static ?int $navigationSort = 31;
 
-    /** Paper cannot load mods. The page only stays available there while an older pack is still installed. */
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (LoaderProfiles::kind(Filament::getTenant()) !== 'paper'
-            || Operations::installedPack(Filament::getTenant()->uuid) !== null);
+        return parent::canAccess() && LoaderProfiles::packs(Filament::getTenant());
     }
 
     public static function getNavigationLabel(): string
@@ -39,7 +37,7 @@ class Modpacks extends CatalogPage
 
     protected function getHeaderActions(): array
     {
-        return [$this->reconcileAction()];
+        return $this->recoveryActions();
     }
 
     public function table(Table $table): Table
@@ -53,37 +51,27 @@ class Modpacks extends CatalogPage
                 ->icon(TablerIcon::Refresh)
                 ->color('warning')
                 ->visible(fn () => $this->activeTab === 'installed'),
-            $this->changeAction('remove', fn () => $this->removal())
+            $this->changeAction('remove', fn () => $this->plan('', remove: true))
                 ->icon(TablerIcon::Trash)
                 ->color('danger')
                 ->visible(fn () => $this->activeTab === 'installed'),
         ]);
     }
 
-    private function paper(): bool
-    {
-        return LoaderProfiles::kind($this->server()) === 'paper';
-    }
-
     private function pack(): ?array
     {
-        $uuid = $this->server()->uuid;
-
-        return $this->paper() ? Operations::installedPack($uuid) : Operations::loaderPack($uuid);
+        return Operations::loaderPack($this->server()->uuid);
     }
 
-    private function plan(string $id): array
+    private function plan(string $id, bool $remove = false): array
     {
-        return $this->paper()
-            ? Operations::packPreview($this->server(), auth()->user(), $id)
-            : LoaderPack::preview($this->server(), auth()->user(), $id);
+        return LoaderPack::preview($this->server(), auth()->user(), $id, $remove);
     }
 
-    private function removal(): array
+    /** A pack brings its own Minecraft version, so the catalog shows all of them. */
+    protected function game(): ?string
     {
-        return $this->paper()
-            ? Operations::removePackPreview($this->server(), auth()->user())
-            : LoaderPack::preview($this->server(), auth()->user(), '', remove: true);
+        return '';
     }
 
     protected function installed(): array

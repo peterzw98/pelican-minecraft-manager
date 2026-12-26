@@ -54,8 +54,8 @@ abstract class ManagerPage extends Page
     {
         return match (true) {
             $this->writable() => null,
-            $this->server()->owner_id !== auth()->id() => trans('minecraft-manager::strings.read_only.owner'),
-            default => trans('minecraft-manager::strings.read_only.setup'),
+            config('queue.default') !== 'database' => trans('minecraft-manager::strings.read_only.setup'),
+            default => trans('minecraft-manager::strings.read_only.permission'),
         };
     }
 
@@ -92,29 +92,25 @@ abstract class ManagerPage extends Page
         return $this->busy() && $this->operation()->state !== 'blocked' ? '5s' : null;
     }
 
-    protected function operationType(): string
-    {
-        return json_decode($this->operation()?->plan ?? '{}', true)['action'] ?? '';
-    }
-
     protected function statusEntries(): Grid
     {
         return Grid::make(3)->schema([
             TextEntry::make('software')
                 ->label(trans('minecraft-manager::strings.software.label'))
-                ->state(fn () => trim(ucfirst(LoaderProfiles::kind($this->server())).' '.LoaderProfiles::version($this->server())))
+                ->state(fn () => trim(LoaderProfiles::name($this->server()).' '.LoaderProfiles::version($this->server())))
                 ->badge(),
             TextEntry::make('minecraft_version')
                 ->label(trans('minecraft-manager::strings.minecraft_version'))
-                ->state(fn () => Operations::game($this->server()) ?? trans('minecraft-manager::strings.unknown'))
+                ->state(fn () => LoaderProfiles::game($this->server()) ?? trans('minecraft-manager::strings.unknown'))
                 ->badge(),
             TextEntry::make('operation')
                 ->label(trans('minecraft-manager::strings.last_change'))
                 ->visible(fn () => $this->operation() !== null)
                 ->state(fn () => $this->operationLabel())
+                ->helperText(fn () => json_decode($this->operation()->plan, true)['error'] ?? null)
                 ->color(fn () => match (true) {
                     $this->operation()->state === 'done' => 'success',
-                    $this->operation()->state === 'reverted' => 'gray',
+                    in_array($this->operation()->state, ['reverted', 'released'], true) => 'gray',
                     $this->operation()->state === 'blocked', !$this->operation()->active => 'danger',
                     default => 'warning',
                 })
@@ -124,34 +120,44 @@ abstract class ManagerPage extends Page
 
     private function operationLabel(): string
     {
-        $state = $this->operation()->state;
-        if ($state === 'writing' && $this->operationType() === 'software') {
-            $state = 'installing';
-        }
-        $key = "minecraft-manager::strings.states.$state";
+        $key = 'minecraft-manager::strings.states.'.$this->operation()->state;
 
         return trans()->has($key) ? trans($key) : trans('minecraft-manager::strings.states.failed');
     }
 
-    /** After a manual repair, accept only a file state that matches one side of the interrupted change. */
-    protected function reconcileAction(): Action
+    /** @return Action[] Ways out of a change that could not be completed or undone. */
+    protected function recoveryActions(): array
     {
-        return Action::make('reconcile')
-            ->label(trans('minecraft-manager::strings.actions.reconcile'))
-            ->icon(TablerIcon::Refresh)
-            ->color('warning')
-            ->visible(fn () => $this->operation()?->state === 'blocked'
-                && !in_array($this->operationType(), ['software', 'loader-pack'], true))
-            ->action(function () {
-                abort_unless($this->writable(), 403);
-                try {
-                    (new ApplyPlan($this->operation()->id))->reconcile($this->server(), auth()->user());
+        $stuck = fn () => $this->operation() !== null && Operations::stuck($this->operation());
+
+        return [
+            Action::make('retry')
+                ->label(trans('minecraft-manager::strings.actions.retry'))
+                ->icon(TablerIcon::Refresh)
+                ->color('warning')
+                ->visible(fn () => $stuck() && $this->operation()->state === 'blocked')
+                ->authorize(fn () => $this->writable())
+                ->action(function () {
+                    (new ApplyPlan($this->operation()->id))->retry($this->server());
                     $this->operation = false;
-                    Notification::make()->title(trans('minecraft-manager::strings.notifications.reconciled'))->success()->send();
-                } catch (Throwable) {
-                    $this->fail(trans('minecraft-manager::strings.notifications.reconcile_failed'));
-                }
-            });
+                }),
+            Action::make('release')
+                ->label(trans('minecraft-manager::strings.actions.release'))
+                ->icon(TablerIcon::LockOpen)
+                ->color('danger')
+                ->visible($stuck)
+                ->authorize(fn () => $this->writable())
+                ->requiresConfirmation()
+                ->modalDescription(trans('minecraft-manager::strings.modals.release'))
+                ->action(function () {
+                    try {
+                        Operations::release($this->server(), auth()->user(), $this->operation()->id);
+                        $this->operation = false;
+                    } catch (DomainException $e) {
+                        $this->fail($e->getMessage(), 'warning');
+                    }
+                }),
+        ];
     }
 
     /**
@@ -170,17 +176,7 @@ abstract class ManagerPage extends Page
             ->modalHeading(fn (array $record) => trans("minecraft-manager::strings.modals.$name", ['name' => $record['title']]))
             ->modalSubmitActionLabel(trans("minecraft-manager::strings.actions.$name"))
             ->modalWidth('lg')
-            ->schema([
-                TextEntry::make('changes')
-                    ->label(trans('minecraft-manager::strings.modals.changes'))
-                    ->state(fn () => $this->changes())
-                    ->listWithLineBreaks(),
-                Toggle::make('backup')
-                    ->label(trans('minecraft-manager::strings.modals.backup'))
-                    ->helperText(fn () => $this->backupRequired() ? trans('minecraft-manager::strings.modals.backup_required') : null)
-                    ->disabled(fn () => $this->backupRequired())
-                    ->default(true),
-            ])
+            ->schema($this->review())
             ->mountUsing(function (Action $action, ?Schema $schema, array $record) use ($plan) {
                 $this->proposal = $this->attempt(fn () => $plan($record));
                 if ($this->proposal === null) {
@@ -193,6 +189,22 @@ abstract class ManagerPage extends Page
                     $action->halt();
                 }
             });
+    }
+
+    /** @return array<int, TextEntry|Toggle> */
+    protected function review(): array
+    {
+        return [
+            TextEntry::make('changes')
+                ->label(trans('minecraft-manager::strings.modals.changes'))
+                ->state(fn () => $this->changes())
+                ->listWithLineBreaks(),
+            Toggle::make('backup')
+                ->label(trans('minecraft-manager::strings.modals.backup'))
+                ->helperText(fn () => $this->backupRequired() ? trans('minecraft-manager::strings.modals.backup_required') : null)
+                ->disabled(fn () => $this->backupRequired())
+                ->default(true),
+        ];
     }
 
     protected function attempt(Closure $plan): ?array
@@ -253,7 +265,7 @@ abstract class ManagerPage extends Page
 
     private function backupRequired(): bool
     {
-        return in_array($this->proposal['action'] ?? null, ['pack', 'loader-pack'], true);
+        return $this->proposal !== null && Operations::needsBackup($this->proposal);
     }
 
     /** @return string[] */
@@ -261,6 +273,16 @@ abstract class ManagerPage extends Page
     {
         $plan = $this->proposal ?? ['before' => [], 'after' => []];
         $lines = [];
+        if ($runtime = $plan['runtime'] ?? null) {
+            $name = fn (array $side) => trim(LoaderProfiles::KINDS[$side['kind']]['name'].' '.$side['build']);
+            if ($runtime['game'] !== ($plan['previous']['game'] ?? null)) {
+                $lines[] = trans('minecraft-manager::strings.changes.update', ['name' => 'Minecraft', 'old' => $plan['previous']['game'] ?? '?', 'new' => $runtime['game']]);
+            }
+            $lines[] = trans('minecraft-manager::strings.changes.software', ['old' => $name($plan['previous']), 'new' => $name($runtime)]);
+            if ($runtime['image'] !== $plan['previous']['image']) {
+                $lines[] = trans('minecraft-manager::strings.changes.java', ['image' => $runtime['image']]);
+            }
+        }
         foreach ($plan['after'] as $id => $entry) {
             $prior = $plan['before'][$id] ?? null;
             if ($entry === $prior) {
@@ -277,12 +299,13 @@ abstract class ManagerPage extends Page
         foreach (array_diff_key($plan['before'], $plan['after']) as $entry) {
             $lines[] = trans('minecraft-manager::strings.changes.remove', ['name' => $entry['title']]);
         }
-        if ($plan['action'] ?? null) {
+        if (($plan['action'] ?? null) === 'loader-pack') {
             $old = $plan['loaderBefore'] ?? null;
             $new = $plan['loaderAfter'] ?? null;
             if ($new) {
                 $lines[] = trans('minecraft-manager::strings.changes.add', ['name' => $new['title'], 'version' => $new['number']]);
-                $lines[] = trans('minecraft-manager::strings.changes.files', ['count' => count($new['files'])]);
+                $lines[] = trans('minecraft-manager::strings.changes.files', ['count' => count($new['files']), 'size' => round(array_sum(array_column($new['files'], 'size')) / 1000000)]);
+                $lines[] = trans('minecraft-manager::strings.changes.settings');
             }
             if ($gone = count(array_diff_key($old['files'] ?? [], $new['files'] ?? []))) {
                 $lines[] = trans('minecraft-manager::strings.changes.files_removed', ['count' => $gone]);

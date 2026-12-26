@@ -5,103 +5,134 @@ namespace MinecraftManager;
 use App\Models\{Egg, Server};
 use DomainException;
 
+/** What each server software calls its settings in the official Pelican eggs. */
 final class LoaderProfiles
 {
-    public const MINECRAFT = '1.21.1';
+    public const KINDS = [
+        'paper' => ['name' => 'Paper', 'game' => 'MINECRAFT_VERSION', 'build' => 'BUILD_NUMBER', 'folder' => 'plugins', 'catalog' => 'paper'],
+        'purpur' => ['name' => 'Purpur', 'game' => 'MINECRAFT_VERSION', 'build' => 'BUILD_NUMBER', 'folder' => 'plugins', 'catalog' => 'paper'],
+        'vanilla' => ['name' => 'Vanilla', 'game' => 'VANILLA_VERSION', 'build' => null, 'folder' => null, 'catalog' => null],
+        'fabric' => ['name' => 'Fabric', 'game' => 'MC_VERSION', 'build' => 'LOADER_VERSION', 'folder' => 'mods', 'catalog' => 'fabric', 'pack' => 'fabric-loader'],
+        // The Quilt egg always installs the newest loader, so the exact loader of a modpack cannot be selected.
+        'quilt' => ['name' => 'Quilt', 'game' => 'MC_VERSION', 'build' => null, 'folder' => 'mods', 'catalog' => 'quilt'],
+        'forge' => ['name' => 'Forge', 'game' => 'MC_VERSION', 'build' => 'FORGE_VERSION', 'folder' => 'mods', 'catalog' => 'forge', 'pack' => 'forge'],
+        'neoforge' => ['name' => 'NeoForge', 'game' => 'MC_VERSION', 'build' => 'NEOFORGE_VERSION', 'folder' => 'mods', 'catalog' => 'neoforge', 'pack' => 'neoforge'],
+    ];
 
     public static function kind(Server $server): ?string
     {
-        $uuid = $server->egg->uuid;
-        foreach (['fabric', 'forge'] as $loader) {
-            if ($uuid === config("minecraft-manager.loader_eggs.$loader") && in_array('minecraft', $server->egg->tags ?? [], true)) {
-                return $loader;
+        foreach (array_keys(self::KINDS) as $kind) {
+            if (Paper::enabled(config("minecraft-manager.eggs.$kind", []), $server->egg->uuid, $server->egg->tags ?? [])) {
+                return $kind;
             }
         }
 
-        return Paper::enabled(config('minecraft-manager.paper_eggs', []), $uuid, $server->egg->tags ?? []) ? 'paper' : null;
+        return null;
+    }
+
+    public static function name(Server $server): string
+    {
+        return self::KINDS[self::kind($server)]['name'];
     }
 
     /** Folder the server loads its plugins or mods from. */
-    public static function folder(Server $server): string
+    public static function folder(Server $server): ?string
     {
-        return self::kind($server) === 'paper' ? 'plugins' : 'mods';
+        return self::KINDS[self::kind($server)]['folder'] ?? null;
+    }
+
+    /** Loader name used by Modrinth. */
+    public static function catalog(Server $server): ?string
+    {
+        return self::KINDS[self::kind($server)]['catalog'] ?? null;
+    }
+
+    public static function packs(Server $server): bool
+    {
+        return isset(self::KINDS[self::kind($server)]['pack']);
     }
 
     public static function variables(Server $server): array
     {
         $vars = [];
         foreach ($server->variables as $var) {
-            $vars[$var->env_variable] = $var->server_value ?? $var->default_value;
+            $vars[$var->env_variable] = $var->server_value ?? $var->default_value ?? '';
         }
 
         return $vars;
     }
 
-    public static function version(Server $server): string
+    public static function valid(mixed $game): bool
     {
-        $vars = self::variables($server);
-        return match (self::kind($server)) {
-            'fabric' => $vars['LOADER_VERSION'] ?? '',
-            'forge' => str_replace(self::MINECRAFT.'-', '', $vars['FORGE_VERSION'] ?? ''),
-            default => '',
-        };
+        return is_string($game) && preg_match('/\A\d{1,2}\.\d{1,2}(?:\.\d{1,2})?\z/', $game) === 1;
     }
 
+    /** Fixed Minecraft version, or null for floating values such as "latest". */
+    public static function game(Server $server): ?string
+    {
+        $kind = self::kind($server);
+        $vars = self::variables($server);
+        $build = trim($vars['FORGE_VERSION'] ?? $vars['NEOFORGE_VERSION'] ?? '');
+        $game = match (true) {
+            $kind === null, $kind === 'paper' && ($vars['PROJECT'] ?? null) !== 'paper' => null,
+            // The install scripts prefer a fixed loader build over the Minecraft version.
+            $kind === 'forge' && $build !== '' => explode('-', $build)[0],
+            $kind === 'neoforge' && $build !== '' => Versions::neoforgeGame($build),
+            default => trim($vars[self::KINDS[$kind]['game']] ?? ''),
+        };
+
+        return self::valid($game) ? $game : null;
+    }
+
+    /** Installed build or loader version, empty if it is not fixed. */
+    public static function version(Server $server): string
+    {
+        $variable = self::KINDS[self::kind($server)]['build'] ?? null;
+        $build = $variable ? trim(self::variables($server)[$variable] ?? '') : '';
+        if (self::kind($server) === 'forge') {
+            $build = preg_replace('/\A[\d.]+-/', '', $build);
+        }
+
+        return preg_match('/\A\d[\d.]*\z/', $build) ? $build : '';
+    }
+
+    /** @return array<string, string> Software with an approved egg on this panel. */
     public static function targets(): array
     {
-        return array_filter([
-            'paper' => config('minecraft-manager.paper_eggs', [])[0] ?? null,
-            'fabric' => config('minecraft-manager.loader_eggs.fabric'),
-            'forge' => config('minecraft-manager.loader_eggs.forge'),
-        ]);
+        return array_map(fn ($kind) => $kind['name'], array_filter(self::KINDS, fn ($kind) => (bool) config("minecraft-manager.eggs.$kind", []), ARRAY_FILTER_USE_KEY));
     }
 
     public static function target(string $kind): Egg
     {
-        $uuid = self::targets()[$kind] ?? null;
-        $egg = $uuid ? Egg::where('uuid', $uuid)->first() : null;
-        if (!$egg || !in_array('minecraft', $egg->tags ?? [], true) || !isset($egg->docker_images['Java 21'])) {
-            throw new DomainException('Das freigegebene Egg oder sein Java-21-Image fehlt.');
+        $egg = Egg::whereIn('uuid', config("minecraft-manager.eggs.$kind", []))->first();
+        if (!$egg || !in_array('minecraft', $egg->tags ?? [], true)) {
+            throw new DomainException('Für diese Software ist kein Egg freigegeben.');
         }
 
         return $egg;
     }
 
-    public static function verifyLoader(string $kind, string $version): void
+    /** @param array<string, string> $current Values to keep if the egg stays the same. */
+    public static function environment(Egg $egg, string $kind, string $game, string $build, array $current = []): array
     {
-        if (!preg_match('/\A\d{1,3}\.\d{1,3}\.\d{1,3}\z/', $version)) {
-            throw new DomainException('Bitte eine konkrete Loader-Version eingeben, etwa 0.16.14 oder 52.1.0.');
+        $defaults = array_map(strval(...), $egg->variables->pluck('default_value', 'env_variable')->all());
+        $settings = [self::KINDS[$kind]['game'] => $game];
+        if ($variable = self::KINDS[$kind]['build']) {
+            $settings[$variable] = $kind === 'forge' ? "$game-$build" : $build;
         }
-        $request = \Illuminate\Support\Facades\Http::withoutRedirecting()->connectTimeout(3)->timeout(6)
-            ->withUserAgent('Pelican-MinecraftManager/0.4.0');
-        if ($kind === 'fabric') {
-            $response = $request->get('https://meta.fabricmc.net/v2/versions/loader/'.self::MINECRAFT.'/'.$version);
-            if ($response->ok() && $response->json('loader.version') === $version) {
-                return;
-            }
-        } elseif ($kind === 'forge') {
-            $build = self::MINECRAFT.'-'.$version;
-            $response = $request->head("https://maven.minecraftforge.net/net/minecraftforge/forge/$build/forge-$build-installer.jar");
-            if ($response->ok()) {
-                return;
-            }
+        if ($kind === 'paper') {
+            $settings += ['PROJECT' => 'paper', 'USER_AGENT' => Modrinth::AGENT];
+        } elseif ($kind === 'fabric') {
+            $settings['FABRIC_VERSION'] = '1.1.0';
         }
-        throw new DomainException('Der gewählte Loader wurde für Minecraft 1.21.1 beim Hersteller nicht gefunden.');
-    }
-
-    public static function environment(Egg $egg, string $kind, ?string $loader = null): array
-    {
-        $defaults = $egg->variables->pluck('default_value', 'env_variable')->all();
-        $settings = match ($kind) {
-            'paper' => ['MINECRAFT_VERSION'=>self::MINECRAFT, 'PROJECT'=>'paper', 'USER_AGENT'=>'Pelican-MinecraftManager/0.4.0'],
-            'fabric' => ['MC_VERSION'=>self::MINECRAFT, 'LOADER_VERSION'=>$loader ?? '0.16.14', 'FABRIC_VERSION'=>'1.1.0'],
-            'forge' => ['MC_VERSION'=>self::MINECRAFT, 'FORGE_VERSION'=>self::MINECRAFT.'-'.($loader ?? '52.1.0')],
-            default => throw new DomainException('Unbekanntes Profil.'),
-        };
         if (array_diff_key($settings, $defaults)) {
-            throw new DomainException('Die Variablen des Eggs passen nicht zum Profil.');
+            throw new DomainException('Die Variablen des Eggs passen nicht zu dieser Software.');
+        }
+        // A custom download address would silently override the selected version.
+        if (isset($defaults['DL_PATH'])) {
+            $settings['DL_PATH'] = '';
         }
 
-        return $settings + $defaults;
+        return $settings + array_intersect_key($current, $defaults) + $defaults;
     }
 }

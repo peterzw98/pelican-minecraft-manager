@@ -1,0 +1,123 @@
+<?php
+
+namespace MinecraftManager;
+
+use DomainException;
+use Illuminate\Support\Facades\{Cache, Http};
+use RuntimeException;
+
+/** Stable versions published by the vendors, newest first. */
+final class Versions
+{
+    /** Oldest version offered. Older installers differ too much from the current eggs. */
+    private const OLDEST = '1.16.5';
+
+    private static function get(string $url, bool $json = true): mixed
+    {
+        return Cache::remember('mm:versions:'.hash('sha256', $url), 1800, function () use ($url, $json) {
+            $response = Http::withUserAgent(Modrinth::AGENT)->withoutRedirecting()->connectTimeout(3)->timeout(10)->get($url);
+            $data = $json ? $response->json() : $response->body();
+            if (!$response->ok() || !$data) {
+                throw new RuntimeException('Version list unavailable');
+            }
+
+            return $data;
+        });
+    }
+
+    private static function sort(array $versions): array
+    {
+        $versions = array_values(array_unique($versions));
+        usort($versions, fn ($a, $b) => version_compare($b, $a));
+
+        return $versions;
+    }
+
+    /** @return string[] */
+    public static function games(string $kind): array
+    {
+        $games = match ($kind) {
+            'paper' => array_merge(...array_values(self::get('https://fill.papermc.io/v3/projects/paper')['versions'])),
+            'purpur' => self::get('https://api.purpurmc.org/v2/purpur')['versions'],
+            'vanilla' => array_keys(self::releases()),
+            'fabric' => array_column(array_filter(self::get('https://meta.fabricmc.net/v2/versions/game'), fn ($v) => $v['stable']), 'version'),
+            'quilt' => array_column(array_filter(self::get('https://meta.quiltmc.org/v3/versions/game'), fn ($v) => $v['stable']), 'version'),
+            'forge' => array_map(fn ($v) => explode('-', $v)[0], self::forge()),
+            'neoforge' => array_map(self::neoforgeGame(...), self::neoforge()),
+        };
+        $oldest = $kind === 'purpur' ? '1.17' : self::OLDEST;
+
+        return self::sort(array_filter($games, fn ($game) => LoaderProfiles::valid($game) && version_compare($game, $oldest, '>=')
+            // The Forge egg only knows the start files of 1.x versions.
+            && ($kind !== 'forge' || version_compare($game, '2', '<')) && isset(self::releases()[$game])));
+    }
+
+    /** @return string[] Builds or loader versions. Empty if the software has none to choose from. */
+    public static function builds(string $kind, string $game): array
+    {
+        if (!LoaderProfiles::valid($game)) {
+            return [];
+        }
+        $builds = match ($kind) {
+            'paper' => array_column(array_filter(self::get("https://fill.papermc.io/v3/projects/paper/versions/$game/builds"),
+                fn ($build) => $build['channel'] === 'STABLE'), 'id'),
+            'purpur' => self::get("https://api.purpurmc.org/v2/purpur/$game")['builds']['all'],
+            'fabric' => array_column(array_column(self::get("https://meta.fabricmc.net/v2/versions/loader/$game"), 'loader'), 'version'),
+            'forge' => array_map(fn ($v) => explode('-', $v)[1], array_filter(self::forge(), fn ($v) => str_starts_with($v, "$game-"))),
+            'neoforge' => array_filter(self::neoforge(), fn ($v) => self::neoforgeGame($v) === $game),
+            default => [],
+        };
+
+        return self::sort(array_filter(array_map(strval(...), $builds), fn ($build) => preg_match('/\A\d[\d.]{0,20}\z/', $build)));
+    }
+
+    public static function check(string $kind, string $game, string $build): void
+    {
+        if (!in_array($game, self::games($kind), true)) {
+            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." gibt es nicht für Minecraft $game.");
+        }
+        if (LoaderProfiles::KINDS[$kind]['build'] && !in_array($build, self::builds($kind, $game), true)) {
+            throw new DomainException(LoaderProfiles::KINDS[$kind]['name']." $build gibt es nicht für Minecraft $game oder nur als Vorabversion.");
+        }
+    }
+
+    /** Java version Mojang ships with this Minecraft version. */
+    public static function java(string $game): int
+    {
+        $url = self::releases()[$game] ?? throw new DomainException("Unbekannte Minecraft-Version $game.");
+        $java = self::get($url)['javaVersion']['majorVersion'] ?? 8;
+
+        return (int) $java;
+    }
+
+    /** 21.1.268 belongs to Minecraft 1.21.1, 26.4.1.5 to 26.4.1. */
+    public static function neoforgeGame(string $build): string
+    {
+        $parts = explode('.', $build);
+        $game = (int) $parts[0] >= 26 ? array_slice($parts, 0, 3) : ['1', ...array_slice($parts, 0, 2)];
+
+        return implode('.', end($game) === '0' ? array_slice($game, 0, -1) : $game);
+    }
+
+    /** @return array<string, string> Address of the version details by version. */
+    private static function releases(): array
+    {
+        $versions = array_filter(self::get('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')['versions'],
+            fn ($v) => $v['type'] === 'release' && str_starts_with($v['url'], 'https://piston-meta.mojang.com/'));
+
+        return array_column($versions, 'url', 'id');
+    }
+
+    private static function forge(): array
+    {
+        preg_match_all('~<version>([\d.]+-[\d.]+)</version>~', self::get('https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml', false), $found);
+
+        return $found[1];
+    }
+
+    private static function neoforge(): array
+    {
+        return array_filter(self::get('https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge')['versions'],
+            fn ($v) => preg_match('/\A\d+(\.\d+){2,3}\z/', $v) && version_compare($v, '20.2', '>='));
+    }
+}

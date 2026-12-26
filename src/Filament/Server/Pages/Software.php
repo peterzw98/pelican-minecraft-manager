@@ -6,12 +6,12 @@ use App\Enums\TablerIcon;
 use App\Filament\Server\Pages\Startup;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use MinecraftManager\{LoaderProfiles, RuntimeSwitch};
+use MinecraftManager\{LoaderProfiles, Operations, RuntimeSwitch, Versions};
 
 class Software extends ManagerPage
 {
@@ -46,14 +46,26 @@ class Software extends ManagerPage
         ]);
     }
 
-    private function canSwitch(): bool
+    protected function writable(): bool
     {
-        return count(LoaderProfiles::targets()) > 1 && $this->writable();
+        return Operations::permitted($this->server(), auth()->user(), software: true);
+    }
+
+    /** @return array<string, string> */
+    private function versions(string $list, ?string ...$of): array
+    {
+        if (in_array(null, $of, true) || !isset(LoaderProfiles::targets()[$of[0]])) {
+            return [];
+        }
+        $versions = rescue(fn () => Versions::$list(...$of), []);
+
+        return array_combine($versions, $versions);
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            ...$this->recoveryActions(),
             Action::make('startup')
                 ->label(trans('minecraft-manager::strings.actions.startup'))
                 ->icon(TablerIcon::PlayerPlay)
@@ -63,34 +75,65 @@ class Software extends ManagerPage
             Action::make('switch')
                 ->label(trans('minecraft-manager::strings.actions.switch'))
                 ->icon(TablerIcon::Switch3)
-                ->authorize(fn () => $this->canSwitch())
+                ->authorize(fn () => $this->writable())
                 ->disabled(fn () => $this->busy())
                 ->modalDescription(trans('minecraft-manager::strings.software.description'))
-                ->modalSubmitActionLabel(trans('minecraft-manager::strings.actions.switch'))
+                ->modalSubmitActionLabel(trans('minecraft-manager::strings.actions.review'))
                 ->modalWidth('lg')
+                ->fillForm(fn () => ['kind' => LoaderProfiles::kind($this->server()), 'game' => LoaderProfiles::game($this->server()),
+                    'build' => LoaderProfiles::version($this->server()) ?: null])
                 ->schema([
-                    Select::make('target')
+                    Select::make('kind')
                         ->label(trans('minecraft-manager::strings.software.label'))
-                        ->options(fn () => collect(LoaderProfiles::targets())->keys()->mapWithKeys(fn ($kind) => [$kind => ucfirst($kind)])->all())
-                        ->default(fn () => LoaderProfiles::kind($this->server()))
+                        ->options(fn () => LoaderProfiles::targets())
                         ->selectablePlaceholder(false)
                         ->live()
+                        ->afterStateUpdated(function (Set $set) {
+                            $set('game', null);
+                            $set('build', null);
+                        })
                         ->required(),
-                    TextInput::make('loader')
-                        ->label(trans('minecraft-manager::strings.software.loader'))
-                        ->helperText(trans('minecraft-manager::strings.software.loader_helper'))
-                        ->placeholder(fn (Get $get) => $get('target') === 'forge' ? '52.1.0' : '0.16.14')
-                        ->maxLength(24)
-                        ->visible(fn (Get $get) => $get('target') !== 'paper'),
+                    Select::make('game')
+                        ->label(trans('minecraft-manager::strings.minecraft_version'))
+                        ->options(fn (Get $get) => $this->versions('games', $get('kind')))
+                        ->searchable()
+                        ->live()
+                        ->afterStateUpdated(fn (Get $get, Set $set, ?string $state) => $set('build', array_key_first($this->versions('builds', $get('kind'), $state))))
+                        ->required(),
+                    Select::make('build')
+                        ->label(fn (Get $get) => trans('minecraft-manager::strings.software.'.(in_array($get('kind'), ['paper', 'purpur'], true) ? 'build' : 'loader')))
+                        ->options(fn (Get $get) => $this->versions('builds', $get('kind'), $get('game')))
+                        ->searchable()
+                        ->helperText(fn (Get $get) => $get('game') && !$this->versions('builds', $get('kind'), $get('game'))
+                            ? trans('minecraft-manager::strings.software.no_build') : null)
+                        ->visible(fn (Get $get) => (bool) (LoaderProfiles::KINDS[$get('kind')]['build'] ?? null))
+                        ->required(),
                 ])
                 ->action(function (Action $action, array $data) {
-                    abort_unless($this->canSwitch(), 403);
                     $this->proposal = $this->attempt(fn () => RuntimeSwitch::preview($this->server(), auth()->user(),
-                        $data['target'], trim($data['loader'] ?? '') ?: null));
-                    if ($this->proposal === null || !$this->submit(true)) {
+                        $data['kind'], (string) $data['game'], (string) ($data['build'] ?? '')));
+                    if ($this->proposal === null) {
                         $action->halt();
                     }
+                    $this->replaceMountedAction('confirm');
                 }),
         ];
+    }
+
+    public function confirmAction(): Action
+    {
+        return Action::make('confirm')
+            ->authorize(fn () => $this->writable())
+            ->modalHeading(trans('minecraft-manager::strings.actions.switch'))
+            ->modalDescription(trans('minecraft-manager::strings.software.own_files'))
+            ->modalSubmitActionLabel(trans('minecraft-manager::strings.actions.install'))
+            ->modalWidth('lg')
+            ->fillForm(['backup' => true])
+            ->schema($this->review())
+            ->action(function (Action $action) {
+                if (!$this->submit(true)) {
+                    $action->halt();
+                }
+            });
     }
 }

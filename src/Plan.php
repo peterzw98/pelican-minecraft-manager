@@ -6,6 +6,10 @@ use DomainException;
 
 final class Plan
 {
+    public const MAX_FILE = 536870912;
+    public const MAX_TOTAL = 2147483648;
+    private const MAX_ENTRIES = 100;
+
     public static function validId(mixed $id): bool
     {
         return is_string($id) && preg_match('/\A[a-zA-Z0-9]{8}\z/', $id) === 1;
@@ -23,9 +27,8 @@ final class Plan
         $file = reset($files);
         $url = $file['url'] ?? '';
         if (count($files) !== 1 || !is_string($url)
-            || !preg_match("~\Ahttps://cdn\.modrinth\.com/data/$id/versions/$version/[A-Za-z0-9_.+%-]+\.jar\z~D", $url)
-            || preg_match('/%(?!20|2[Bb])/', $url)
-            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > 16777216
+            || !preg_match("~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.jar\z~D", $url)
+            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE
             || !preg_match('/\A[a-f0-9]{128}\z/', $file['hashes']['sha512'] ?? '')) {
             throw new DomainException('Dateiquelle, Größe oder SHA-512-Prüfsumme nicht freigegeben.');
         }
@@ -81,8 +84,8 @@ final class Plan
                     throw new DomainException('Diese Version ist bereits vorhanden.');
                 }
                 $after[$key] = $file;
-                if (count($after) > 8) {
-                    throw new DomainException('Es lassen sich höchstens acht Plugins oder Mods verwalten.');
+                if (count($after) > self::MAX_ENTRIES) {
+                    throw new DomainException('Es lassen sich höchstens '.self::MAX_ENTRIES.' Plugins oder Mods verwalten.');
                 }
                 foreach ($file['requires'] as $dependency => $required) {
                     $pending[] = [$dependency, $required];
@@ -135,8 +138,8 @@ final class Plan
         foreach (array_keys($after) as $key) {
             $visit($key);
         }
-        if (count($after) > 8 || array_sum(array_column($after, 'size')) > 33554432) {
-            throw new DomainException('Es lassen sich höchstens acht Plugins oder Mods mit zusammen 32 MiB verwalten.');
+        if (count($after) > self::MAX_ENTRIES || array_sum(array_column($after, 'size')) > self::MAX_TOTAL) {
+            throw new DomainException('Es lassen sich höchstens '.self::MAX_ENTRIES.' Plugins oder Mods mit zusammen 2 GiB verwalten.');
         }
     }
 

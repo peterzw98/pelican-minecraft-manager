@@ -23,9 +23,6 @@ foreach (['files' => [], 'version_type' => 'beta', 'loaders' => 'paper', 'game_v
 check(!Paper::enabled([], 'egg', ['minecraft']), 'default deny');
 check(!Paper::enabled(['egg'], 'egg', ['other']), 'other game');
 check(Paper::enabled(['egg'], 'egg', ['minecraft']), 'approved egg');
-check(Paper::version(['PROJECT'=>'paper', 'MINECRAFT_VERSION'=>'26.1']) === '26.1', 'numeric MC');
-check(Paper::version(['PROJECT'=>'paper', 'MINECRAFT_VERSION'=>'latest']) === null, 'floating MC');
-check(Paper::version(['PROJECT'=>'other', 'MINECRAFT_VERSION'=>'1.21.4']) === null, 'wrong project');
 $files = array_map(fn ($name) => ['name'=>$name, 'file'=>true, 'symlink'=>false],
     ['b.jar', 'a.JAR', '../bad.jar', 'dir\\bad.jar', 'c.jar.disabled', 'config.yml']);
 $files[] = ['name'=>'link.jar', 'file'=>true, 'symlink'=>true];
@@ -54,6 +51,10 @@ check($plugin['requires'] === ['library1'=>'release1'] && $plugin['conflicts'] =
 $bad = $v;
 $bad['files'][0]['url'] = 'https://other.invalid/demo.jar';
 rejects(fn () => Plan::artifact($bad, '1.21.4'), 'untrusted CDN');
+$bad['files'][0]['url'] = 'https://cdn.modrinth.com/data/other123/versions/correct1/demo.jar';
+rejects(fn () => Plan::artifact($bad, '1.21.4'), 'file of another project');
+$bad['files'][0]['url'] = 'https://cdn.modrinth.com/data/abc12345/versions/2.6.4%2B1.19.2-forge/demo.jar';
+check(Plan::artifact($bad, '1.21.4')['id'] === 'abc12345', 'older addresses contain the version number');
 $bad = $v;
 $bad['files'][0]['hashes'] = [];
 rejects(fn () => Plan::artifact($bad, '1.21.4'), 'missing SHA-512');
@@ -71,43 +72,77 @@ check(Plan::filename($off['abc12345']) === 'mm-abc12345-correct1.jar.disabled', 
 check(Plan::change($off, 'enable', 'abc12345', $resolve) === $both, 'reactivation');
 check(Plan::change($both, 'remove', 'abc12345', $resolve) === ['library1'=>$lib], 'library retained');
 
-require_once __DIR__.'/../src/Pack.php';
-use MinecraftManager\Pack;
-
-$packIndex = [
-    'formatVersion'=>1, 'game'=>'minecraft', 'dependencies'=>['minecraft'=>'1.21.4'],
-    'files'=>[[
-        'path'=>'plugins/demo.jar', 'downloads'=>[$plugin['url']],
-        'fileSize'=>$plugin['size'], 'hashes'=>['sha512'=>$plugin['hash']],
-    ]],
-];
-check(Pack::index($packIndex, '1.21.4')['abc12345']['pin'] === 'correct1', 'pack file pinned');
-rejects(fn () => Pack::index(['dependencies'=>['minecraft'=>'1.21.4','fabric-loader'=>'0.16']] + $packIndex, '1.21.4'), 'requires loader');
-rejects(fn () => Pack::index($packIndex, '1.21.3'), 'pack requires exact MC');
-$next = ['id'=>'packabcd','version'=>'version2','files'=>['abc12345'=>$plugin,'library1'=>$lib]];
-$old = ['id'=>'packabcd','version'=>'version1','members'=>['abc12345','library1']];
-check(Pack::merge($both, $old, $next) === $both, 'pack metadata-only update');
-rejects(fn () => Pack::merge($both, null, $next), 'pack ownership collision');
-rejects(fn () => Pack::merge($both, ['version'=>'version2'] + $old, $next), 'pack already current');
-
-require_once __DIR__.'/../src/LoaderProfiles.php';
-require_once __DIR__.'/../src/LoaderPack.php';
-use MinecraftManager\LoaderPack;
-
-foreach (['fabric'=>'0.16.14', 'forge'=>'52.1.0'] as $kind=>$version) {
-    $index = [
-        'formatVersion'=>1, 'game'=>'minecraft',
-        'dependencies'=>['minecraft'=>'1.21.1', ($kind === 'fabric' ? 'fabric-loader' : 'forge')=>$version],
-        'files'=>[[
-            'path'=>'mods/demo.jar','downloads'=>[$plugin['url']],
-            'fileSize'=>$plugin['size'],'hashes'=>['sha512'=>$plugin['hash']],
-        ], ['path'=>'mods/client.jar', 'env'=>['server'=>'unsupported']]],
-    ];
-    check(array_keys(LoaderPack::manifest($index, $kind, $version)) === ['mods/demo.jar'], "$kind server files");
-    rejects(fn () => LoaderPack::manifest($index, $kind, '0.0.0'), "$kind wrong loader version");
-    $index['files'][0]['path'] = 'mods/../server.jar';
-    rejects(fn () => LoaderPack::manifest($index, $kind, $version), "$kind path traversal refused");
+foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players'] as $class) {
+    require_once __DIR__."/../src/$class.php";
 }
+use MinecraftManager\{Files, LoaderPack, LoaderProfiles, Nbt, Players, Properties, Versions};
+
+foreach (['fabric' => 'fabric-loader', 'forge' => 'forge', 'neoforge' => 'neoforge'] as $kind => $key) {
+    $index = [
+        'formatVersion'=>1, 'game'=>'minecraft', 'dependencies'=>['minecraft'=>'1.20.1', $key=>'47.4.10'],
+        'files'=>[[
+            'path'=>'mods/demo.jar','downloads'=>['https://other.invalid/demo.jar', $plugin['url']],
+            'fileSize'=>$plugin['size'],'hashes'=>['sha512'=>$plugin['hash']],
+        ], ['path'=>'mods/client.jar', 'env'=>['server'=>'unsupported']], ['path'=>'shaderpacks/a.zip']],
+    ];
+    $entries = ['overrides/config/a.toml'=>5, 'server-overrides/config/a.toml'=>7, 'overrides/options.txt'=>9, 'overrides/world/level.dat'=>9, 'client-overrides/config/b.toml'=>9];
+    $read = LoaderPack::manifest($index, $entries, $kind);
+    check($read['game'] === '1.20.1' && $read['build'] === '47.4.10' && array_keys($read['files']) === ['mods/demo.jar', 'config/a.toml'], "$kind server files");
+    check($read['files']['config/a.toml']['size'] === 7 && $read['files']['mods/demo.jar']['url'] === $plugin['url'], "$kind sources");
+    rejects(fn () => LoaderPack::manifest(['dependencies'=>['minecraft'=>'1.20.1', 'quilt-loader'=>'1.0']] + $index, $entries, $kind), "$kind other loader");
+    foreach (['mods/../server.jar', '/mods/a.jar', 'mods\\a.jar', "mods/a\n.jar"] as $path) {
+        $bad = $index;
+        $bad['files'][0]['path'] = $path;
+        rejects(fn () => LoaderPack::manifest($bad, $entries, $kind), "$kind path refused");
+    }
+    $bad = $index;
+    $bad['files'][0]['downloads'] = ['https://other.invalid/demo.jar'];
+    rejects(fn () => LoaderPack::manifest($bad, $entries, $kind), "$kind untrusted source");
+}
+rejects(fn () => LoaderPack::manifest($index, $entries, 'quilt'), 'no packs for quilt');
+foreach (['21.1.268'=>'1.21.1', '21.0.167'=>'1.21', '20.2.88'=>'1.20.2', '26.4.0.3'=>'26.4', '26.4.1.5'=>'26.4.1'] as $build=>$game) {
+    check(Versions::neoforgeGame((string) $build) === $game, "neoforge $build");
+}
+check(LoaderProfiles::valid('26.1') && !LoaderProfiles::valid('latest') && !LoaderProfiles::valid('1.21-rc1') && !LoaderProfiles::valid(null), 'fixed versions only');
+
+$sets = Files::set(['folder'=>'mods', 'after'=>['abc12345'=>$plugin], 'loaderAfter'=>['archive'=>['hash'=>'x'], 'files'=>['config/a.toml'=>['entry'=>'overrides/config/a.toml']]]], 'after');
+check(array_keys($sets) === ['mods/'.Plan::filename($plugin), 'config/a.toml'] && $sets['config/a.toml']['archive'] === ['hash'=>'x'], 'file set');
+
+$text = "# comment\r\nmotd=\\u00A7aHallo\\: \\uD83D\\uDE00\nmax-players = 20\nempty=\npath=a\\\\nb";
+check(Properties::parse($text) === ['motd'=>'§aHallo: 😀', 'max-players'=>'20', 'empty'=>'', 'path'=>'a\\nb'], 'properties read');
+check(Properties::replace($text, []) === $text, 'properties untouched');
+$values = ['motd'=>"Ä 😀 \\u0041 \\n x\ny", 'max-players'=>'5', 'new'=>'1'];
+check(array_intersect_key(Properties::parse(Properties::replace($text, $values)), $values) === $values, 'properties round trip');
+check(str_starts_with(Properties::replace($text, $values), "# comment\r\nmotd=\\u00C4 \\uD83D\\uDE00"), 'properties encoding');
+check(substr_count(Properties::replace("motd=a\n", ['motd'=>"x\nrcon.password=y"]), "\n") === 1, 'no additional setting through a line break');
+
+$tag = fn (int $type, string $name, string $value) => chr($type).pack('n', strlen($name)).$name.$value;
+$string = fn (string $value) => pack('n', strlen($value)).$value;
+$item = fn (int $slot, string $id) => $tag(1, 'Slot', chr($slot & 255)).$tag(8, 'id', $string($id)).$tag(3, 'count', pack('N', 3))."\0";
+$nbt = "\x0a\0\0".$tag(5, 'Health', pack('G', 15.5)).$tag(3, 'XpLevel', pack('N', 7)).$tag(4, 'Seed', pack('J', -5))
+    .$tag(9, 'Pos', "\x06".pack('N', 3).pack('E', -1.5).pack('E', 64).pack('E', 2)).$tag(12, 'Skip', pack('N', 1).str_repeat("\0", 8))
+    .$tag(9, 'Inventory', "\x0a".pack('N', 3).$item(0, 'minecraft:stone').$item(-106, 'minecraft:shield').$item(103, 'mod:hat'))
+    .$tag(10, 'equipment', $tag(10, 'feet', $tag(8, 'id', $string('minecraft:boots'))."\0")."\0")."\0";
+$read = Nbt::read(gzencode($nbt));
+check($read['Seed'] === -5 && $read === Nbt::read($nbt), 'binary data');
+$player = Players::describe($read);
+check($player['health'] === 15.5 && $player['position'] === [-2, 64, 2] && $player['level'] === 7, 'player values');
+check(array_map(count(...), $player['items']) === ['hotbar'=>1, 'armor'=>2, 'offhand'=>1], 'player items');
+foreach (['truncated'=>substr($nbt, 0, -9), 'negative length'=>"\x0a\0\0\x07\0\1a\xff\xff\xff\xff", 'nesting'=>"\x0a\0\0".str_repeat("\x0a\0\0", 200)] as $name=>$broken) {
+    try {
+        Nbt::read($broken);
+        throw new LogicException($name);
+    } catch (RuntimeException) {
+        check(true, "binary data $name");
+    }
+}
+$id = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
+$merged = Players::merge(['usercache.json'=>[['uuid'=>$id, 'name'=>'Notch'], ['uuid'=>'bad', 'name'=>'x']], 'ops.json'=>[['uuid'=>$id, 'name'=>'Notch']]], [$id=>'2026-01-01', '../x'=>'2026']);
+check(count($merged) === 1 && $merged[$id]['operator'] && !$merged[$id]['banned'] && $merged[$id]['name'] === 'Notch' && $merged[$id]['saved'] === '2026-01-01', 'player lists');
+rejects(fn () => Players::command('op', "Notch\nstop"), 'no second command through a name');
+check(Players::command('ban', 'Notch', "be\nstop §c") === 'ban Notch be stop §c', 'no second command through a reason');
+check(Players::online(['x', '[12:00:00 INFO]: There are 2 of a max of 20 players online: Notch, jeb_']) === ['Notch', 'jeb_']
+    && Players::online(['There are 0 of a max of 20 players online: ']) === [] && Players::online(['no']) === null, 'online list');
 
 foreach (['LuckPerms-Bukkit-5.4.137.jar'=>'LuckPerms', 'worldedit-bukkit-7.3.0.jar'=>'WorldEdit', 'ViaVersion-5.jar'=>'ViaVersion',
     'EssentialsX.jar'=>'EssentialsX', 'lithium-fabric-mc1.21.1-0.15.3.jar'=>'Lithium', 'Chunky-1.4.40.jar'=>'Chunky'] as $jar=>$title) {

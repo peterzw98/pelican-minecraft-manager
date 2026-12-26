@@ -8,7 +8,7 @@ use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Tables\Table;
-use MinecraftManager\{LoaderProfiles, Operations, Paper, Plan};
+use MinecraftManager\{LoaderPack, LoaderProfiles, Operations, Paper, Plan};
 use Throwable;
 
 class Plugins extends CatalogPage
@@ -21,7 +21,7 @@ class Plugins extends CatalogPage
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && LoaderProfiles::kind(Filament::getTenant()) === 'paper';
+        return parent::canAccess() && LoaderProfiles::folder(Filament::getTenant()) === 'plugins';
     }
 
     public static function getNavigationLabel(): string
@@ -42,7 +42,7 @@ class Plugins extends CatalogPage
     protected function getHeaderActions(): array
     {
         return [
-            $this->reconcileAction(),
+            ...$this->recoveryActions(),
             Action::make('open_folder')
                 ->hiddenLabel()
                 ->tooltip(trans('minecraft-manager::strings.actions.open_folder'))
@@ -88,31 +88,21 @@ class Plugins extends CatalogPage
         return $this->writable() ? Operations::inventory($this->server()->uuid) : [];
     }
 
-    /** Mods that came with a Fabric or Forge pack are managed on the modpack page. */
-    private function packFiles(string $uuid): array
-    {
-        return $this->projectType() === 'mod'
-            ? array_filter(Operations::loaderPack($uuid)['files'] ?? [], fn (string $path) => str_starts_with($path, 'mods/'), ARRAY_FILTER_USE_KEY) : [];
-    }
-
     protected function installed(): array
     {
         $server = $this->server();
         $inventory = $this->inventory();
-        $members = $inventory ? (Operations::installedPack($server->uuid)['members'] ?? []) : [];
         $entries = $files = [];
         foreach ($inventory as $entry) {
             $files[] = Plan::filename($entry);
             $entries[(string) $entry['id']] = [
                 'id' => (string) $entry['id'], 'title' => $entry['title'], 'version' => $entry['number'],
-                'state' => match (true) {
-                    in_array($entry['id'], $members, true) => 'pack',
-                    default => $entry['enabled'] ? 'enabled' : 'disabled',
-                },
+                'state' => $entry['enabled'] ? 'enabled' : 'disabled',
             ];
         }
-        foreach (array_keys($this->packFiles($server->uuid)) as $path) {
-            $files[] = $name = basename($path);
+        // Mods that came with a pack are managed on the modpack page.
+        foreach (LoaderPack::mods(Operations::loaderPack($server->uuid)['files'] ?? []) as $name) {
+            $files[] = $name;
             $entries["file:$name"] = ['id' => null, 'title' => $name, 'version' => null, 'state' => 'pack'];
         }
         try {

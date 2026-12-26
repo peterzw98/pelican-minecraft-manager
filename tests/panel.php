@@ -5,7 +5,7 @@ use App\Models\{Egg, Node, Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Http;
-use MinecraftManager\Filament\Server\Pages\{Modpacks, Mods, Plugins, Software};
+use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
 use Livewire\Livewire;
 use MinecraftManager\Modrinth;
 
@@ -17,7 +17,7 @@ require __DIR__.'/run.php';
 try {
     Filament::setCurrentPanel(Filament::getPanel('server'));
     check(in_array(Plugins::class, Filament::getCurrentPanel()->getPages(), true), 'page registered');
-    foreach ([Software::class, Modpacks::class, Mods::class] as $entry) {
+    foreach ([Software::class, Modpacks::class, Mods::class, GameSettings::class, Players::class] as $entry) {
         check(in_array($entry, Filament::getCurrentPanel()->getPages(), true), 'page registered '.$entry);
     }
     check(!in_array(Plugins::class, Filament::getPanel('admin')->getPages(), true), 'admin unchanged');
@@ -35,7 +35,7 @@ try {
     Filament::setTenant($server, isQuiet: true);
     check(!Plugins::canAccess(), 'unapproved tenant');
     check(!Modpacks::canAccess() && !Software::canAccess(), 'all pages follow the approval');
-    config(['minecraft-manager.paper_eggs'=>['paper-test']]);
+    config(['minecraft-manager.eggs.paper'=>['paper-test']]);
     check(Plugins::canAccess(), 'owner');
     auth()->setUser((new User)->forceFill(['id'=>72]));
     check(!Plugins::canAccess(), 'foreign user');
@@ -62,9 +62,9 @@ try {
     check(!MinecraftManager\Operations::permitted($server, $owner), 'database queue required');
     config(['queue.default'=>'database']);
     check(MinecraftManager\Operations::permitted($server, $owner), 'owner allowed on any approved server');
-    config(['minecraft-manager.paper_eggs'=>[]]);
+    config(['minecraft-manager.eggs.paper'=>[]]);
     check(!MinecraftManager\Operations::permitted($server, $owner), 'other eggs stay excluded');
-    config(['minecraft-manager.paper_eggs'=>['paper-test']]);
+    config(['minecraft-manager.eggs.paper'=>['paper-test']]);
     $entry = ['id'=>'abc12345', 'version'=>'correct1', 'title'=>'Demo', 'enabled'=>true];
     $files = new class extends DaemonFileRepository {
         public function getDirectory(string $path): array
@@ -78,7 +78,13 @@ try {
     MinecraftManager\Operations::rejectDuplicates($server, [], ['abc12345'=>['title'=>'Another'] + $entry]);
     check(true, 'other own plugins do not block');
     app()->instance(DaemonFileRepository::class, $original);
-    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>73])), 'owner only');
+    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>73])), 'subuser without permissions');
+    $rights = ['file.read', 'file.read-content', 'file.create', 'file.update', 'file.delete', 'backup.read', 'backup.create', 'minecraft.content'];
+    $server->setRelation('subusers', collect([(object)['user_id'=>75, 'permissions'=>$rights], (object)['user_id'=>76, 'permissions'=>array_slice($rights, 0, -1)]]));
+    $sub = (new User)->forceFill(['id'=>75]);
+    check(MinecraftManager\Operations::permitted($server, $sub) && !MinecraftManager\Operations::permitted($server, $sub, software: true), 'subuser may change content, not software');
+    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>76])), 'file permissions alone are not enough');
+    check(app(App\Services\Servers\ServerConfigurationStructureService::class) instanceof MinecraftManager\LockedConfiguration, 'start lock registered');
     Http::fake([
         'https://api.modrinth.com/v2/projects*' => Http::response([
             ['id'=>'abc12345','server_side'=>'required'], ['id'=>'unknown1','server_side'=>'unknown'],
@@ -126,13 +132,16 @@ try {
         }
     }
     check(Plugins::canAccess() && !Mods::canAccess() && !Modpacks::canAccess(), 'paper shows plugins only');
-    config(['minecraft-manager.paper_eggs'=>[], 'minecraft-manager.loader_eggs'=>['forge'=>'paper-test']]);
+    config(['minecraft-manager.eggs.paper'=>[], 'minecraft-manager.eggs.forge'=>['paper-test']]);
     check(!Plugins::canAccess() && Mods::canAccess() && Modpacks::canAccess() && Software::canAccess(), 'forge shows mods and modpacks only');
     check(MinecraftManager\LoaderProfiles::folder($server) === 'mods', 'mods folder');
     check(str_contains(Livewire::test(Modpacks::class)->set('activeTab', 'installed')->html(), 'Nichts installiert'), 'modpack page');
-    config(['minecraft-manager.paper_eggs'=>['paper-test'], 'minecraft-manager.loader_eggs'=>[]]);
+    config(['minecraft-manager.eggs.paper'=>['paper-test'], 'minecraft-manager.eggs.forge'=>[]]);
     $page = Livewire::test(Software::class);
-    check(str_contains($page->html(), '1.21.4') && !$offers($page, 'switch'), 'software page without switch');
+    check(str_contains($page->html(), '1.21.4') && $offers($page, 'switch'), 'owner may change the software');
+    auth()->setUser($sub);
+    check(!$offers(Livewire::test(Software::class), 'switch'), 'subuser without software permission');
+    auth()->setUser($owner);
 
     auth()->setUser((new User)->forceFill(['id'=>74]));
     try {

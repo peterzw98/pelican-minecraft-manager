@@ -4,7 +4,7 @@ namespace MinecraftManager;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
-use MinecraftManager\Filament\Server\Pages\{Modpacks, Mods, Plugins, Software};
+use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
 
 final class MinecraftManagerPlugin implements Plugin
 {
@@ -16,7 +16,7 @@ final class MinecraftManagerPlugin implements Plugin
     public function register(Panel $panel): void
     {
         if ($panel->getId() === 'server') {
-            $panel->pages([Plugins::class, Mods::class, Modpacks::class, Software::class]);
+            $panel->pages([Plugins::class, Mods::class, Modpacks::class, Software::class, GameSettings::class, Players::class]);
         }
     }
 

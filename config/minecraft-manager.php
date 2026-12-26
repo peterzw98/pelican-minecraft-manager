@@ -1,6 +1,9 @@
 <?php
 
-return [
-    'loader_eggs' => ['fabric'=>env('MM_FABRIC_EGG'), 'forge'=>env('MM_FORGE_EGG')],
-    'paper_eggs' => array_filter(array_map('trim', explode(',', (string) env('MM_PAPER_EGGS', '')))),
-];
+$eggs = [];
+foreach (['paper' => 'MM_PAPER_EGGS', 'purpur' => 'MM_PURPUR_EGG', 'vanilla' => 'MM_VANILLA_EGG', 'fabric' => 'MM_FABRIC_EGG',
+    'quilt' => 'MM_QUILT_EGG', 'forge' => 'MM_FORGE_EGG', 'neoforge' => 'MM_NEOFORGE_EGG'] as $kind => $variable) {
+    $eggs[$kind] = array_values(array_filter(array_map('trim', explode(',', (string) env($variable, '')))));
+}
+
+return ['eggs' => $eggs];

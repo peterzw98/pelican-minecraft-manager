@@ -1,0 +1,15 @@
+{
+    "id": "minecraft-manager",
+    "name": "Minecraft Manager",
+    "author": "Minecraft Manager Contributors",
+    "version": "0.1.0",
+    "description": "Paper-Übersicht und Modrinth-Suche im Lesemodus",
+    "category": "plugin",
+    "namespace": "MinecraftManager",
+    "class": "MinecraftManagerPlugin",
+    "panels": [
+        "server"
+    ],
+    "panel_version": "1.0.1",
+    "api_version": 1
+}

@@ -1,6 +1,6 @@
 # Machbarkeit und priorisierte Roadmap
 
-Die Reihenfolge richtet sich nach Risiko und prüfbarem Kundennutzen. Alle Entwicklungsschritte warten auf Freigabe. Aufwand ist relativ angegeben. Ohne Testinstallation wären konkrete Terminzusagen spekulativ.
+Die Reihenfolge richtet sich nach Risiko und prüfbarem Kundennutzen. Die Architektur ist freigegeben. Der aktuelle Fortschritt steht im [README](../README.md). Aufwand ist relativ angegeben. Ohne Testinstallation wären konkrete Terminzusagen spekulativ.
 
 | Funktion | Machbarkeit | Wesentliche Grenze |
 |---|---|---|

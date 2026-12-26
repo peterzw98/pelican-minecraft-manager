@@ -1,0 +1,56 @@
+[
+  {
+    "id": "correct1",
+    "project_id": "abc12345",
+    "version_type": "release",
+    "version_number": "2.0",
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "paper"
+    ],
+    "files": [
+      {
+        "filename": "demo.jar",
+        "primary": true
+      }
+    ]
+  },
+  {
+    "id": "wrongmc1",
+    "project_id": "abc12345",
+    "version_type": "release",
+    "version_number": "2.0",
+    "game_versions": [
+      "1.21.3"
+    ],
+    "loaders": [
+      "paper"
+    ],
+    "files": [
+      {
+        "filename": "demo.jar",
+        "primary": true
+      }
+    ]
+  },
+  {
+    "id": "fabric01",
+    "project_id": "abc12345",
+    "version_type": "release",
+    "version_number": "2.0",
+    "game_versions": [
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "files": [
+      {
+        "filename": "demo.jar",
+        "primary": true
+      }
+    ]
+  }
+]

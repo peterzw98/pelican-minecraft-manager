@@ -1,6 +1,6 @@
 # Architektur zur Freigabe
 
-**Status aller Punkte: vorgeschlagen.** Es wurde keine Implementierung begonnen.
+**Architektur freigegeben.** Das hybride Egg-Modell beginnt mit einem lesenden Paper-Profil. Der aktuelle Stand ist im [README](../README.md) dokumentiert.
 
 | Nr. | Entscheidung | Begründung und Folge |
 |---|---|---|
@@ -13,7 +13,7 @@
 | 07 | Gespeicherte Inventare zuerst | Ohne zusätzliche Serverkomponente nutzbar. Live-Werte und spezielle Mod-Darstellung später je Quelle qualifizieren. |
 | 08 | GPL-3.0-only als Lizenzvorschlag | Passt zur geplanten offenen Entwicklung und zu möglichen GPLv3-Komponenten. Vor Veröffentlichung bestätigen. |
 
-## Was die Freigabe auslösen würde
+## Umfang der Freigabe
 
 Beginn mit P0 bis P2 der [Roadmap](ROADMAP.md) in einer isolierten Testumgebung. Die hier gewählten Versionsstände sind Testziele. Vor dem ersten Eingriff sind tatsächliche Panel- und Wings-Version, verwendetes Egg, verfügbare Java-Images, Queue und Sicherungsziel festzustellen.
 

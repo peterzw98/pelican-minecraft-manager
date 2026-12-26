@@ -2,6 +2,7 @@
 
 return [
     'plugins' => 'Plugins',
+    'mods' => 'Mods',
     'modpacks' => 'Modpacks',
     'minecraft_version' => 'Minecraft version',
     'last_change' => 'Last change',

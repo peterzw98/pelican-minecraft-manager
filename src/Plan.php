@@ -11,13 +11,13 @@ final class Plan
         return is_string($id) && preg_match('/\A[a-zA-Z0-9]{8}\z/', $id) === 1;
     }
 
-    public static function artifact(array $v, string $game): array
+    public static function artifact(array $v, string $game, string $loader = 'paper'): array
     {
         $id = $v['project_id'] ?? null;
         $version = $v['id'] ?? null;
-        if (!self::validId($id) || !self::validId($version) || !Paper::release([$v], $id, $game)
+        if (!self::validId($id) || !self::validId($version) || !Paper::release([$v], $id, $game, $loader)
             || !is_string($v['version_number'] ?? null) || !is_array($v['dependencies'] ?? null)) {
-            throw new DomainException('Kein eindeutiges Paper-Release.');
+            throw new DomainException('Kein passendes stabiles Release für diese Minecraft-Version und Software.');
         }
         $files = array_filter($v['files'], fn ($f) => ($f['primary'] ?? false) === true);
         $file = reset($files);
@@ -82,7 +82,7 @@ final class Plan
                 }
                 $after[$key] = $file;
                 if (count($after) > 8) {
-                    throw new DomainException('Maximal acht Plugins in der Testversion.');
+                    throw new DomainException('Es lassen sich höchstens acht Plugins oder Mods verwalten.');
                 }
                 foreach ($file['requires'] as $dependency => $required) {
                     $pending[] = [$dependency, $required];
@@ -127,7 +127,7 @@ final class Plan
             }
             foreach ($file['conflicts'] as $conflict) {
                 if ($file['enabled'] && ($after[$conflict]['enabled'] ?? false)) {
-                    throw new DomainException('Inkompatible Plugins.');
+                    throw new DomainException('Diese Plugins oder Mods sind nicht miteinander kompatibel.');
                 }
             }
             $visited[$key] = true;
@@ -136,8 +136,32 @@ final class Plan
             $visit($key);
         }
         if (count($after) > 8 || array_sum(array_column($after, 'size')) > 33554432) {
-            throw new DomainException('Maximal acht Plugins und 32 MiB Gesamtgröße.');
+            throw new DomainException('Es lassen sich höchstens acht Plugins oder Mods mit zusammen 32 MiB verwalten.');
         }
+    }
+
+    /**
+     * Matches the managed files in the folder with entries that were installed at some point.
+     * Needed after a restored backup or a file deleted by hand.
+     *
+     * @param  string[]  $names  File names in the folder
+     * @param  array<int, array>  $known  Entries from earlier changes, newest first
+     */
+    public static function present(array $names, array $current, array $known): array
+    {
+        $found = [];
+        foreach ([...array_values($current), ...$known] as $entry) {
+            foreach ([true, false] as $enabled) {
+                $entry['enabled'] = $enabled;
+                if (!isset($found[$entry['id']]) && in_array(self::filename($entry), $names, true)) {
+                    $found[$entry['id']] = $entry;
+                }
+            }
+        }
+        // Keep the known order, because plans compare the inventory including its order.
+        $kept = array_intersect_key($current, $found);
+
+        return array_replace($kept, $found);
     }
 
     public static function filename(array $file): string

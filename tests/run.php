@@ -115,6 +115,23 @@ foreach (['LuckPerms-Bukkit-5.4.137.jar'=>'LuckPerms', 'worldedit-bukkit-7.3.0.j
 }
 check(Paper::duplicate(['ViaVersionStatus-1.0.jar', 'EssentialsXChat-2.20.jar'], ['ViaVersion', 'EssentialsX']) === null, 'similar names are no duplicates');
 
+$modded = ['loaders'=>['forge']] + $v;
+check(Plan::artifact($modded, '1.21.4', 'forge')['id'] === 'abc12345', 'forge release');
+rejects(fn () => Plan::artifact($modded, '1.21.4'), 'forge mod refused on paper');
+rejects(fn () => Plan::artifact($v, '1.21.4', 'forge'), 'paper plugin refused on forge');
+check(LoaderPack::projects(['mods/a.jar'=>['url'=>$plugin['url']], 'config/a.toml'=>['data'=>'x']]) === ['abc12345'], 'pack projects');
+
+$newer = ['version'=>'correct2'] + $plugin;
+check(Plan::present([Plan::filename($plugin), Plan::filename($lib), 'own.jar'], $both, []) === $both, 'unchanged folder');
+check(Plan::present([Plan::filename($lib)], $both, [$plugin]) === ['library1'=>$lib], 'deleted file leaves the inventory');
+check(Plan::present([Plan::filename($plugin)], ['abc12345'=>$newer], [$newer, $plugin]) === ['abc12345'=>$plugin], 'restored older version');
+check(Plan::present([Plan::filename($off['abc12345'])], ['abc12345'=>$plugin], []) === ['abc12345'=>$off['abc12345']], 'disabled by hand');
+$pack = ['version'=>'v2', 'files'=>['mods/a.jar'=>[], 'mods/b.jar'=>[], 'config/x.toml'=>[]]];
+check(LoaderPack::present(['a.jar', 'b.jar'], $pack, []) === $pack, 'pack present');
+check(LoaderPack::present(['own.jar'], $pack, [$pack]) === null, 'pack gone after restore');
+check(LoaderPack::present(['a.jar'], $pack, [$pack]) === $pack, 'partly missing pack stays');
+check(LoaderPack::present(['old.jar'], $pack, [$pack, $old = ['version'=>'v1', 'files'=>['mods/old.jar'=>[]]]]) === $old, 'restored older pack');
+
 $languages = array_map(fn ($code) => require __DIR__."/../lang/$code/strings.php", ['de', 'en']);
 $flatten = function (array $strings, string $prefix = '') use (&$flatten): array {
     $flat = [];

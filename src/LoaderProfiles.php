@@ -21,6 +21,12 @@ final class LoaderProfiles
         return Paper::enabled(config('minecraft-manager.paper_eggs', []), $uuid, $server->egg->tags ?? []) ? 'paper' : null;
     }
 
+    /** Folder the server loads its plugins or mods from. */
+    public static function folder(Server $server): string
+    {
+        return self::kind($server) === 'paper' ? 'plugins' : 'mods';
+    }
+
     public static function variables(Server $server): array
     {
         $vars = [];

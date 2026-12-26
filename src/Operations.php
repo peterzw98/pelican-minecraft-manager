@@ -117,15 +117,13 @@ final class Operations
 
     public static function preview(Server $server, User $user, string $action, string $id): array
     {
-        if (LoaderProfiles::kind($server) !== 'paper') {
-            throw new DomainException('Die Pluginverwaltung ist für Paper verfügbar.');
-        }
         $plan = self::basePlan($server, $user, $action);
         $game = $plan['game'];
+        $loader = LoaderProfiles::kind($server);
         $packBefore = $packAfter = self::installedPack($server->uuid);
         $before = self::inventory($server->uuid);
         $after = Plan::change($before, $action, $id,
-            fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game));
+            fn ($key, $pin) => app(Modrinth::class)->resolve($key, $pin, $game, $loader));
         self::rejectDuplicates($server, $before, $after);
 
         foreach ($packBefore['members'] ?? [] as $member) {
@@ -137,21 +135,30 @@ final class Operations
         return $plan + compact('before', 'after', 'packBefore', 'packAfter');
     }
 
-    /** Two copies of one plugin keep Paper from loading it, so newly active plugins must not exist as own files. */
+    /** Two copies of one plugin or mod keep the server from loading it, so new entries must not exist as own files. */
     public static function rejectDuplicates(Server $server, array $before, array $after): void
     {
+        $folder = LoaderProfiles::folder($server);
         $added = array_filter($after, fn ($file, $id) => $file['enabled'] && !($before[$id]['enabled'] ?? false), ARRAY_FILTER_USE_BOTH);
         if (!$added) {
             return;
         }
+        if ($folder === 'mods') {
+            $pack = LoaderPack::projects(self::loaderPack($server->uuid)['files'] ?? []);
+            foreach ($added as $id => $file) {
+                if (in_array((string) $id, $pack, true)) {
+                    throw new DomainException("{$file['title']} ist bereits Teil des installierten Modpacks.");
+                }
+            }
+        }
         $fs = app(DaemonFileRepository::class)->setServer($server);
-        if (!collect($fs->getDirectory('/'))->contains('name', 'plugins')) {
+        if (!collect($fs->getDirectory('/'))->contains('name', $folder)) {
             return;
         }
-        $own = array_diff(Paper::jars($fs->getDirectory('/plugins')), array_map([Plan::class, 'filename'], $before + $after),
+        $own = array_diff(Paper::jars($fs->getDirectory('/'.$folder)), array_map([Plan::class, 'filename'], $before + $after),
             array_map([Plan::class, 'filename'], $after));
         if ($jar = Paper::duplicate($own, array_column($added, 'title'))) {
-            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner plugins. Entferne die Datei zuerst.");
+            throw new DomainException("$jar liegt bereits als eigene Datei im Ordner $folder. Entferne die Datei zuerst.");
         }
     }
 
@@ -164,8 +171,44 @@ final class Operations
         $plan = ['request'=>(string) Str::uuid(), 'server'=>$server->uuid, 'actor'=>$user->id,
             'game'=>$game, 'profile'=>self::profile($server), 'expires'=>time()+600, 'action'=>$action];
         self::guard($server, $user, $plan);
+        if (self::sync($server, $user)) {
+            throw new DomainException('Die Dateien wurden außerhalb dieser Seite geändert, zum Beispiel durch ein Backup. Die Liste ist jetzt wieder aktuell. Bitte wähle die Aktion erneut.');
+        }
 
         return $plan;
+    }
+
+    /** Records what is really in the folder if files disappeared or came back since the last change. */
+    private static function sync(Server $server, User $user): bool
+    {
+        $uuid = $server->uuid;
+        $current = self::inventory($uuid);
+        $pack = self::loaderPack($uuid);
+        $rows = DB::table('mm_operations')->where('server', $uuid)->where('state', 'done')->latest('id')->pluck('plan');
+        if ($rows->isEmpty() || DB::table('mm_operations')->where('active', $uuid)->exists()) {
+            return false;
+        }
+        $folder = LoaderProfiles::folder($server);
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $names = collect($fs->getDirectory('/'))->contains('name', $folder) ? array_column($fs->getDirectory('/'.$folder), 'name') : [];
+        $plans = $rows->map(fn ($plan) => json_decode($plan, true, flags: JSON_THROW_ON_ERROR));
+        $after = Plan::present($names, $current, $plans->flatMap(fn ($plan) => array_values($plan['after'] ?? []))->all());
+        $packAfter = LoaderPack::present($names, $pack, $plans->pluck('loaderAfter')->filter()->values()->all());
+        if ($after === $current && ($packAfter['version'] ?? null) === ($pack['version'] ?? null)) {
+            return false;
+        }
+        $installed = self::installedPack($uuid);
+        DB::table('mm_operations')->insert([
+            'request' => (string) Str::uuid(), 'actor' => $user->id, 'server' => $uuid, 'active' => null, 'state' => 'done',
+            'plan' => json_encode([
+                'action' => $packAfter === $pack ? 'sync' : 'loader-pack', 'server' => $uuid, 'actor' => $user->id,
+                'before' => $current, 'after' => $after, 'packBefore' => $installed, 'packAfter' => $installed,
+                'loaderBefore' => $pack, 'loaderAfter' => $packAfter,
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return true;
     }
 
     public static function submit(Server $server, User $user, array $plan, bool $backup): void

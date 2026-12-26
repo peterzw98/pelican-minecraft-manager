@@ -20,6 +20,8 @@ final class ApplyPlan implements ShouldQueue
     public int $timeout = 80;
     public bool $failOnTimeout = true;
 
+    private string $folder = 'plugins';
+
     public function __construct(public int $operation) {}
 
     private function row()
@@ -42,11 +44,11 @@ final class ApplyPlan implements ShouldQueue
 
     private function verify(DaemonFileRepository $fs, array $files, array $extra = []): void
     {
-        $dir = collect($fs->getDirectory('/'))->firstWhere('name', 'plugins');
+        $dir = collect($fs->getDirectory('/'))->firstWhere('name', $this->folder);
         if (!($dir['directory'] ?? false) || ($dir['symlink'] ?? true)) {
             throw new RuntimeException('Directory');
         }
-        $items = $fs->getDirectory('/plugins');
+        $items = $fs->getDirectory('/'.$this->folder);
         $expected = $extra;
         foreach ($files as $file) {
             $expected[Plan::filename($file)] = $file;
@@ -56,7 +58,7 @@ final class ApplyPlan implements ShouldQueue
             if (isset($expected[$name])) {
                 $file = $expected[$name];
                 if (!$item['file'] || $item['symlink'] || $item['size'] !== $file['size']
-                    || hash('sha512', $fs->getContent('/plugins/'.$name, $file['size'])) !== $file['hash']) {
+                    || hash('sha512', $fs->getContent('/'.$this->folder.'/'.$name, $file['size'])) !== $file['hash']) {
                     throw new RuntimeException('Drift');
                 }
                 unset($expected[$name]);
@@ -97,6 +99,7 @@ final class ApplyPlan implements ShouldQueue
             throw new RuntimeException('This operation requires operator recovery.');
         }
         Operations::guard($server, $actor, $plan);
+        $this->folder = LoaderProfiles::folder($server);
         $fs = app(DaemonFileRepository::class)->setServer($server);
         try {
             $this->verify($fs, $plan['before']);
@@ -146,6 +149,7 @@ final class ApplyPlan implements ShouldQueue
             return;
         }
         $server = $this->recheck($plan);
+        $this->folder = LoaderProfiles::folder($server);
         if ((!$resumed && $plan['expires'] < time()) || $plan['before'] !== Operations::inventory($server->uuid)
             || ($plan['packBefore'] ?? null) !== Operations::installedPack($server->uuid)) {
             throw new RuntimeException('Expired');
@@ -156,8 +160,8 @@ final class ApplyPlan implements ShouldQueue
             throw new RuntimeException('Database queue retry_after must exceed worker timeout.');
         }
         if (!$special) {
-            if (!$plan['before'] && !collect($fs->getDirectory('/'))->contains('name', 'plugins')) {
-                $fs->createDirectory('plugins', '/')->throw();
+            if (!$plan['before'] && !collect($fs->getDirectory('/'))->contains('name', $this->folder)) {
+                $fs->createDirectory($this->folder, '/')->throw();
             }
             $this->verify($fs, $plan['before']);
             Operations::rejectDuplicates($server, $plan['before'], $plan['after']);
@@ -210,12 +214,12 @@ final class ApplyPlan implements ShouldQueue
         $this->verify($fs, $plan['before']);
         $this->phase('writing');
         foreach ($payloads as $name => $body) {
-            $fs->putContent('/plugins/'.$name, $body)->throw();
+            $fs->putContent('/'.$this->folder.'/'.$name, $body)->throw();
         }
         $this->verify($fs, $plan['before'], $stage);
         $this->recheck($plan);
         if ($moves) {
-            $fs->renameFiles('/plugins', $moves)->throw();
+            $fs->renameFiles('/'.$this->folder, $moves)->throw();
         }
         if ($remove) {
             $retired = [];
@@ -226,7 +230,7 @@ final class ApplyPlan implements ShouldQueue
             }
             $this->verify($fs, $plan['after'], $retired);
             $this->recheck($plan);
-            $fs->deleteFiles('/plugins', $remove)->throw();
+            $fs->deleteFiles('/'.$this->folder, $remove)->throw();
         }
         $this->verify($fs, $plan['after']);
         $this->phase('done', true);

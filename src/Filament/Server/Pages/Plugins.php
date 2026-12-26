@@ -47,7 +47,7 @@ class Plugins extends CatalogPage
                 ->hiddenLabel()
                 ->tooltip(trans('minecraft-manager::strings.actions.open_folder'))
                 ->icon(TablerIcon::FolderOpen)
-                ->url(fn () => ListFiles::getUrl(['path' => 'plugins'])),
+                ->url(fn () => ListFiles::getUrl(['path' => LoaderProfiles::folder($this->server())])),
         ];
     }
 
@@ -88,6 +88,13 @@ class Plugins extends CatalogPage
         return $this->writable() ? Operations::inventory($this->server()->uuid) : [];
     }
 
+    /** Mods that came with a Fabric or Forge pack are managed on the modpack page. */
+    private function packFiles(string $uuid): array
+    {
+        return $this->projectType() === 'mod'
+            ? array_filter(Operations::loaderPack($uuid)['files'] ?? [], fn (string $path) => str_starts_with($path, 'mods/'), ARRAY_FILTER_USE_KEY) : [];
+    }
+
     protected function installed(): array
     {
         $server = $this->server();
@@ -104,8 +111,12 @@ class Plugins extends CatalogPage
                 },
             ];
         }
+        foreach (array_keys($this->packFiles($server->uuid)) as $path) {
+            $files[] = $name = basename($path);
+            $entries["file:$name"] = ['id' => null, 'title' => $name, 'version' => null, 'state' => 'pack'];
+        }
         try {
-            $jars = Paper::jars(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/plugins'));
+            $jars = Paper::jars(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/'.LoaderProfiles::folder($server)));
         } catch (Throwable) {
             // A missing directory or disconnected node is not an empty inventory.
             $this->markUnreachable();

@@ -161,11 +161,36 @@ final class LoaderPack
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter');
     }
 
+    /** Pack whose mods are really in the folder. A partly missing pack stays unchanged and needs a manual check. */
+    public static function present(array $names, ?array $current, array $known): ?array
+    {
+        $mods = fn (array $pack) => array_map('basename', array_filter(array_keys($pack['files']), fn ($path) => str_starts_with($path, 'mods/')));
+        foreach (array_filter([$current, ...$known]) as $pack) {
+            if ($mods($pack) && !array_diff($mods($pack), $names)) {
+                return $pack;
+            }
+        }
+
+        return $current && array_intersect($mods($current), $names) ? $current : null;
+    }
+
+    /** @return string[] Modrinth project IDs of the downloaded pack files. */
+    public static function projects(array $files): array
+    {
+        return array_values(array_filter(array_map(
+            fn ($file) => preg_match('~/data/([A-Za-z0-9]{8})/~', $file['url'] ?? '', $match) ? $match[1] : null, $files)));
+    }
+
     /** Mods the owner added stay untouched, but must not be installed a second time. */
     private static function rejectDuplicates(Server $server, array $before, array $after): void
     {
         $mods = fn (array $files) => array_map('basename', array_filter(array_keys($files), fn ($path) => str_starts_with($path, 'mods/')));
         $added = array_diff($mods($after), $mods($before));
+        foreach (Operations::inventory($server->uuid) as $id => $file) {
+            if (in_array((string) $id, self::projects($after), true)) {
+                throw new DomainException("{$file['title']} ist bereits einzeln installiert und gehört auch zum Modpack. Entferne die Mod zuerst.");
+            }
+        }
         $items = $added ? self::directory(app(DaemonFileRepository::class)->setServer($server), 'mods') : null;
         if ($items && ($jar = Paper::duplicate(array_diff(Paper::jars($items), $mods($before)), $added))) {
             throw new DomainException("$jar liegt bereits als eigene Datei im Ordner mods. Entferne die Datei zuerst.");

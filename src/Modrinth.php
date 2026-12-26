@@ -19,7 +19,7 @@ final class Modrinth
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent('Pelican-MinecraftManager/0.5.0')
+            $response = Http::withUserAgent('Pelican-MinecraftManager/0.7.0')
                 ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(4)
                 ->get('https://api.modrinth.com/v2/'.$path, $params);
 
@@ -36,7 +36,7 @@ final class Modrinth
         });
     }
 
-    public function resolve(string $id, ?string $pin, string $game): array
+    public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if (!Plan::validId($id) || ($pin !== null && !Plan::validId($pin))) {
             throw new \DomainException('Ungültige Referenz.');
@@ -46,9 +46,9 @@ final class Modrinth
             throw new \DomainException('Serverunterstützung nicht bestätigt.');
         }
         $versions = $pin ? [$this->get("version/$pin", [])] : $this->get("project/$id/version", [
-            'loaders' => '["paper"]', 'game_versions' => json_encode([$game]),
+            'loaders' => json_encode([$loader]), 'game_versions' => json_encode([$game]),
         ]);
-        $file = Plan::artifact(Paper::release($versions, $id, $game) ?? [], $game);
+        $file = Plan::artifact(Paper::release($versions, $id, $game, $loader) ?? [], $game, $loader);
         $file['title'] = (string) $project['title'];
 
         return $file;

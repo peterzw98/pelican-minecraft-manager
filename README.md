@@ -1,14 +1,21 @@
 # Minecraft Manager für Pelican
 
-Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt Minecraft-Server um drei Seiten in der normalen Servernavigation:
+Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Navigation von Minecraft-Servern. Welche Seiten erscheinen, hängt von der Software ab:
 
-- **Plugins** durchsucht Modrinth nach Paper-Plugins und installiert, aktualisiert, deaktiviert und entfernt sie samt Pflichtbibliotheken.
-- **Modpacks** installiert und aktualisiert Modrinth-Packs für Paper, Fabric und Forge.
+| Seite | Paper | Fabric, Forge |
+|---|---|---|
+| Plugins | ja | nein |
+| Mods | nein | ja |
+| Modpacks | nein | ja |
+| Server-Software | ja | ja |
+
+- **Plugins** und **Mods** durchsuchen Modrinth und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
+- **Modpacks** installiert und aktualisiert Modrinth-Packs.
 - **Server-Software** zeigt Loader, Spielversion und Docker-Image und wechselt zwischen Paper, Fabric und Forge.
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
 
-**Version 0.6.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 0.7.0** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
 
 ## Installation
 
@@ -33,14 +40,15 @@ Die Eggs brauchen das Tag `minecraft`. Paper-Eggs brauchen außerdem `PROJECT=pa
 - Der Server muss gestoppt sein und wird vom Plugin nicht gestartet.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
 - Heruntergeladen wird nur vom Modrinth-CDN und nur mit passender SHA-512-Prüfsumme.
-- Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen bei Plugins als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
-- Wurde eine vom Plugin installierte Datei verändert, bricht die Änderung ab.
+- Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
+- Fehlen installierte Dateien, zum Beispiel nach einem eingespielten Backup, gleicht die nächste Aktion die Liste mit dem Ordner ab.
+- Wurde der Inhalt einer installierten Datei verändert, bricht die Änderung ab. Das gilt auch für mitgelieferte Konfigurationen eines Modpacks.
 - Während einer Änderung den Server nicht starten. Das Panel verhindert das nicht, und ein Start kann die Änderung mittendrin unterbrechen.
 
 ## Grenzen
 
-- Höchstens acht verwaltete Plugins, 16 MiB je Datei und 32 MiB insgesamt
-- Modpacks für Fabric und Forge bis 128 MiB, ohne Skripte und nur mit statischen Konfigurationsdateien
+- Höchstens acht verwaltete Plugins oder Mods, 16 MiB je Datei und 32 MiB insgesamt
+- Modpacks nur mit exakt der Loader-Version des Servers, bis 128 MiB, ohne Skripte und nur mit statischen Konfigurationsdateien
 - Fabric, Forge und Softwarewechsel nur für Minecraft 1.21.1 mit Java 21
 - Softwarewechsel nur auf Servern ohne Welt
 - Kein automatischer Rollback nach einem Schreibfehler. Die Änderung bleibt als „Unterbrochen“ gesperrt, bis die Dateien geprüft sind.
@@ -56,7 +64,7 @@ Der Befehl startet das offizielle Panel-Image ohne Netzwerk in einem Wegwerf-Con
 
 ## Dokumentation
 
-[Architektur](docs/ARCHITECTURE.md) · [Sicherheit](docs/SECURITY.md) · [Entscheidungen](docs/DECISIONS.md) · [Eggs](docs/EGG_STRATEGY.md) · [Anbieter](docs/API_PROVIDERS.md) · [Roadmap](docs/ROADMAP.md)
+[Architektur](docs/ARCHITECTURE.md) · [Sicherheit](docs/SECURITY.md) · [Entscheidungen](docs/DECISIONS.md) · [Eggs](docs/EGG_STRATEGY.md) · [Anbieter](docs/API_PROVIDERS.md) · [Stand und Roadmap](docs/ROADMAP.md)
 
 Diese Dokumente beschreiben auch geplante Funktionen.
 

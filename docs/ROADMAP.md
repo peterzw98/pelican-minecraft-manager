@@ -1,5 +1,31 @@
 # Machbarkeit und priorisierte Roadmap
 
+## Stand am 26.12.2026, Version 0.7.0
+
+| Phase | Stand | Was fehlt |
+|---|---|---|
+| P0 Integration | Fertig | Fremdspiel nur im Filtertest geprüft, nicht mit echtem Server |
+| P1 Lesen | Fertig | Nichts Wesentliches |
+| P2 Plugins | Weitgehend fertig | Tests für vollen Datenträger, Rechteentzug und abgestürzten Worker mitten im Schreiben. Ein Update auf eine neuere Version lief zuletzt in 0.2.0. |
+| P3 Software | Teilweise | Wechsel des Paper-Builds und der Spielversion, Vanilla, Purpur, Java-Auswahl, Konfiguration und Weltübersicht |
+| P4 Mods und Packs | Teilweise | Andere Loader- und Spielversionen, geänderte Konfigurationen erhalten, Quilt und NeoForge |
+| P5 Spieler | Nicht begonnen | Alles |
+| P6 Ausbau | Nicht begonnen | Alles |
+
+### Nächste Schritte nach Nutzen
+
+1. **Loader-Version des Modpacks übernehmen.** Von zwölf beliebten Forge-Packs ließ sich eines installieren. Zehn scheiterten daran, dass Minecraft- oder Loader-Version nicht exakt passten.
+2. **Weitere Minecraft-Versionen für Fabric und Forge.** Bisher ist 1.21.1 fest eingebaut.
+3. **Geänderte Konfigurationen bei Pack-Updates erhalten.** Laut Code bricht ein Update ab, sobald der Server oder Betreiber eine mitgelieferte Datei geändert hat.
+4. **Grenze von acht Einträgen und 32 MiB anheben.** Dafür muss die Prüfung Dateien blockweise statt vollständig im Speicher lesen.
+5. **Server während einer Änderung gegen Starten sperren** und nach einem Schreibfehler automatisch zurückrollen.
+6. **Rechte für Unterbenutzer.** Bisher darf nur der Besitzer ändern.
+7. **P3 abschließen,** danach P5 beginnen.
+
+Vor einem Produktiveinsatz sollten mindestens Punkt 5 und die offenen Fehlertests aus P2 erledigt sein.
+
+## Machbarkeit
+
 Die Reihenfolge richtet sich nach Risiko und prüfbarem Kundennutzen. Die Architektur ist freigegeben. Der aktuelle Fortschritt steht im [README](../README.md). Aufwand ist relativ angegeben. Ohne Testinstallation wären konkrete Terminzusagen spekulativ.
 
 | Funktion | Machbarkeit | Wesentliche Grenze |

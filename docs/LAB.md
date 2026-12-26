@@ -69,3 +69,22 @@ Nicht erneut über die neue Oberfläche ausgeführt wurden ein Plugin-Update auf
 | Fehlender Ordner | Installation auf einem Server ohne plugins-Ordner, der Ordner wurde angelegt. |
 
 Nicht geprüft sind der Softwarewechsel auf weiteren Servern, eigene Mods neben einem Modpack und ein Server mit echter Welt.
+
+## Ergänzung zu 0.7.0: echte Welten
+
+Mit Zustimmung des Betreibers zur Minecraft-EULA liefen Paper 1.21.4 auf MM-Lab und Forge 52.1.0 für 1.21.1 auf MM-Modded. Beide erzeugten eine Welt, ein Diamantblock diente als Markierung.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Laufender Server | Änderung auf beiden Servern abgelehnt. |
+| Paper | Chunky mit Backup installiert. Alle 42 Weltdateien bytegleich. Nach dem Start waren Plugin und Markierung vorhanden. |
+| Forge | Cloth Config mit Backup neben dem Modpack installiert. Alle 20 Weltdateien bytegleich. Nach dem Start waren Mod und Markierung vorhanden. |
+| Restore | Welt-Backup auf MM-Lab mit Löschen aller Dateien eingespielt. Prüfsumme der Welt identisch mit dem Stand vor der Änderung. |
+| Bestand nach Restore | Fehler gefunden: Jede weitere Änderung schlug fehl. Behoben, die Liste wird jetzt mit dem Ordner abgeglichen. |
+| Modpack | Saro’s City Modpack neben der Welt entfernt und wieder installiert. |
+| Softwarewechsel | Prüfung erkennt die Welt auf MM-Lab und lehnt ab. |
+| Seiten | Paper zeigt Plugins, Forge zeigt Mods und Modpacks. |
+
+Vorschau für jeweils zwölf beliebte Einträge: Paper-Plugins 8 installierbar, 3 bereits vorhanden, 1 ohne passendes Release. Forge-Mods 10 von 12. Forge-Modpacks 1 von 12.
+
+Die Welten waren frisch erzeugt und klein, 6 bis 13 MB. Fabric wurde nicht gestartet, und es waren keine Spieler verbunden.

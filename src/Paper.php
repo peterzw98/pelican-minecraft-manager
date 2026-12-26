@@ -64,12 +64,12 @@ final class Paper
         return null;
     }
 
-    public static function release(array $versions, string $project, string $game): ?array
+    public static function release(array $versions, string $project, string $game, string $loader = 'paper'): ?array
     {
         foreach ($versions as $v) {
             if (($v['project_id'] ?? null) !== $project || ($v['version_type'] ?? null) !== 'release'
                 || !is_array($v['game_versions'] ?? null) || !in_array($game, $v['game_versions'], true)
-                || !is_array($v['loaders'] ?? null) || !in_array('paper', $v['loaders'], true)
+                || !is_array($v['loaders'] ?? null) || !in_array($loader, $v['loaders'], true)
                 || !is_array($v['files'] ?? null)) {
                 continue;
             }

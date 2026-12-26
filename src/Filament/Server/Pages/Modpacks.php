@@ -3,6 +3,7 @@
 namespace MinecraftManager\Filament\Server\Pages;
 
 use App\Enums\TablerIcon;
+use Filament\Facades\Filament;
 use Filament\Tables\Table;
 use MinecraftManager\{LoaderPack, LoaderProfiles, Operations};
 
@@ -13,6 +14,13 @@ class Modpacks extends CatalogPage
     protected static ?string $slug = 'modpacks';
 
     protected static ?int $navigationSort = 31;
+
+    /** Paper cannot load mods. The page only stays available there while an older pack is still installed. */
+    public static function canAccess(): bool
+    {
+        return parent::canAccess() && (LoaderProfiles::kind(Filament::getTenant()) !== 'paper'
+            || Operations::installedPack(Filament::getTenant()->uuid) !== null);
+    }
 
     public static function getNavigationLabel(): string
     {

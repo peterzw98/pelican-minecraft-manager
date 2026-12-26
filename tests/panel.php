@@ -5,7 +5,7 @@ use App\Models\{Egg, Node, Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Http;
-use MinecraftManager\Filament\Server\Pages\{Modpacks, Plugins, Software};
+use MinecraftManager\Filament\Server\Pages\{Modpacks, Mods, Plugins, Software};
 use Livewire\Livewire;
 use MinecraftManager\Modrinth;
 
@@ -17,7 +17,7 @@ require __DIR__.'/run.php';
 try {
     Filament::setCurrentPanel(Filament::getPanel('server'));
     check(in_array(Plugins::class, Filament::getCurrentPanel()->getPages(), true), 'page registered');
-    foreach ([Software::class, Modpacks::class] as $entry) {
+    foreach ([Software::class, Modpacks::class, Mods::class] as $entry) {
         check(in_array($entry, Filament::getCurrentPanel()->getPages(), true), 'page registered '.$entry);
     }
     check(!in_array(Plugins::class, Filament::getPanel('admin')->getPages(), true), 'admin unchanged');
@@ -125,7 +125,12 @@ try {
             check(in_array($exception->getMessage(), ['Catalog unavailable', 'Request limit'], true), 'provider cooldown');
         }
     }
+    check(Plugins::canAccess() && !Mods::canAccess() && !Modpacks::canAccess(), 'paper shows plugins only');
+    config(['minecraft-manager.paper_eggs'=>[], 'minecraft-manager.loader_eggs'=>['forge'=>'paper-test']]);
+    check(!Plugins::canAccess() && Mods::canAccess() && Modpacks::canAccess() && Software::canAccess(), 'forge shows mods and modpacks only');
+    check(MinecraftManager\LoaderProfiles::folder($server) === 'mods', 'mods folder');
     check(str_contains(Livewire::test(Modpacks::class)->set('activeTab', 'installed')->html(), 'Nichts installiert'), 'modpack page');
+    config(['minecraft-manager.paper_eggs'=>['paper-test'], 'minecraft-manager.loader_eggs'=>[]]);
     $page = Livewire::test(Software::class);
     check(str_contains($page->html(), '1.21.4') && !$offers($page, 'switch'), 'software page without switch');
 

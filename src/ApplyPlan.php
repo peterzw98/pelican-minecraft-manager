@@ -1,0 +1,188 @@
+<?php
+
+namespace MinecraftManager;
+
+use App\Enums\BackupStatus;
+use App\Models\{Server, User};
+use App\Repositories\Daemon\DaemonFileRepository;
+use App\Services\Backups\InitiateBackupService;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Bus\Queueable;
+use Illuminate\Support\Facades\{DB, Http};
+use RuntimeException;
+use Throwable;
+
+final class ApplyPlan implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+    public int $timeout = 80;
+    public bool $failOnTimeout = true;
+
+    public function __construct(public int $operation) {}
+
+    private function row()
+    {
+        return DB::table('mm_operations')->where('id', $this->operation)->whereNotNull('active');
+    }
+
+    private function phase(string $state, bool $release = false): void
+    {
+        $this->row()->update(['state'=>$state, 'updated_at'=>now()] + ($release ? ['active'=>null] : []));
+    }
+
+    private function recheck(array $plan): Server
+    {
+        $server = Server::where('uuid', $plan['server'])->firstOrFail();
+        Operations::guard($server, User::findOrFail($plan['actor']), $plan);
+
+        return $server;
+    }
+
+    private function verify(DaemonFileRepository $fs, array $files, array $extra = []): void
+    {
+        $dir = collect($fs->getDirectory('/'))->firstWhere('name', 'plugins');
+        if (!($dir['directory'] ?? false) || ($dir['symlink'] ?? true)) {
+            throw new RuntimeException('Directory');
+        }
+        $items = $fs->getDirectory('/plugins');
+        $expected = $extra;
+        foreach ($files as $file) {
+            $expected[Plan::filename($file)] = $file;
+        }
+        foreach ($items as $item) {
+            $name = $item['name'];
+            if (isset($expected[$name])) {
+                $file = $expected[$name];
+                if (!$item['file'] || $item['symlink'] || $item['size'] !== $file['size']
+                    || hash('sha512', $fs->getContent('/plugins/'.$name, $file['size'])) !== $file['hash']) {
+                    throw new RuntimeException('Drift');
+                }
+                unset($expected[$name]);
+            } elseif (preg_match('/\.jar$|^mm-/i', $name)) {
+                throw new RuntimeException('Unmanaged file');
+            }
+        }
+        if ($expected) {
+            throw new RuntimeException('Missing file');
+        }
+    }
+
+    private function download(array $file): string
+    {
+        $response = Http::withoutRedirecting()->connectTimeout(3)->timeout(15)
+            ->withUserAgent('Pelican-MinecraftManager/0.2.0')
+            ->withOptions(['decode_content'=>false, 'progress'=>static function ($total, $received) use ($file) {
+                if (max($total, $received) > $file['size']) {
+                    throw new RuntimeException('Size');
+                }
+            }])->get($file['url']);
+        $body = $response->body();
+        if (!$response->ok() || strlen($body) !== $file['size'] || !hash_equals($file['hash'], hash('sha512', $body))
+            || !str_starts_with($body, "PK\x03\x04")) {
+            throw new RuntimeException('Checksum');
+        }
+
+        return $body;
+    }
+
+    /** After manual repair, accept only an exact, fully verified endpoint. */
+    public function reconcile(Server $server, User $actor): void
+    {
+        $row = $this->row()->where('server', $server->uuid)->where('state', 'blocked')->firstOrFail();
+        $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
+        Operations::guard($server, $actor, $plan);
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        try {
+            $this->verify($fs, $plan['before']);
+            $state = 'reverted';
+        } catch (RuntimeException) {
+            $this->verify($fs, $plan['after']);
+            $state = 'done';
+        }
+        $this->row()->where('state', 'blocked')->update(['active'=>null, 'state'=>$state, 'updated_at'=>now()]);
+    }
+
+    public function handle(): void
+    {
+        if (!$this->row()->where('state', 'queued')->update(['state'=>'checking', 'updated_at'=>now()])) {
+            return;
+        }
+        $row = $this->row()->firstOrFail();
+        $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
+        $server = $this->recheck($plan);
+        if ($plan['expires'] < time() || $plan['before'] !== Operations::inventory($server->uuid)) {
+            throw new RuntimeException('Expired');
+        }
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $this->verify($fs, $plan['before']);
+        if ($plan['save']) {
+            $this->phase('backup');
+            $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
+            $this->row()->update(['backup'=>$backup->uuid]);
+            for ($n=0; $n<20 && $backup->refresh()->status === BackupStatus::InProgress; $n++) {
+                sleep(1);
+            }
+            if ($backup->refresh()->status !== BackupStatus::Successful) {
+                throw new RuntimeException('Backup incomplete');
+            }
+        }
+
+        $stage = $moves = $remove = [];
+        foreach ($plan['after'] as $id => $file) {
+            $old = $plan['before'][$id] ?? null;
+            if ($old === $file) {
+                continue;
+            }
+            if ($old && $old['version'] === $file['version']) {
+                $from = Plan::filename($old);
+            } else {
+                $from = 'mm-'.$row->request.'-'.$id.'.part';
+                $stage[$from] = $file;
+            }
+            $moves[] = ['from'=>$from, 'to'=>Plan::filename($file)];
+        }
+        foreach ($plan['before'] as $id => $old) {
+            if (($plan['after'][$id]['version'] ?? null) !== $old['version']) {
+                $remove[] = Plan::filename($old);
+            }
+        }
+        $this->phase('download');
+        $payloads = array_map(fn ($file) => $this->download($file), $stage);
+        $this->recheck($plan);
+        $this->verify($fs, $plan['before']);
+        $this->phase('writing');
+        foreach ($payloads as $name => $body) {
+            $fs->putContent('/plugins/'.$name, $body)->throw();
+        }
+        $this->verify($fs, $plan['before'], $stage);
+        $this->recheck($plan);
+        if ($moves) {
+            $fs->renameFiles('/plugins', $moves)->throw();
+        }
+        if ($remove) {
+            $retired = [];
+            foreach ($plan['before'] as $old) {
+                if (in_array(Plan::filename($old), $remove, true)) {
+                    $retired[Plan::filename($old)] = $old;
+                }
+            }
+            $this->verify($fs, $plan['after'], $retired);
+            $this->recheck($plan);
+            $fs->deleteFiles('/plugins', $remove)->throw();
+        }
+        $this->verify($fs, $plan['after']);
+        $this->phase('done', true);
+    }
+
+    public function failed(?Throwable $error): void
+    {
+        $state = $this->row()->value('state');
+        if ($state === 'writing' || $state === 'blocked') {
+            $this->phase('blocked');
+        } elseif ($state) {
+            $this->phase('failed-'.$state, true);
+        }
+    }
+}

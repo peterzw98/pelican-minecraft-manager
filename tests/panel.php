@@ -53,8 +53,15 @@ try {
     });
     Http::preventStrayRequests();
     $hit = ['project_id'=>'abc12345','server_side'=>'required','title'=>'Demo','description'=>'<script>bad()</script>'];
+    check(!MinecraftManager\Operations::permitted($server, $owner), 'lab opt-in required');
+    config(['minecraft-manager.lab_server'=>'server-a', 'queue.default'=>'database']);
+    check(MinecraftManager\Operations::permitted($server, $owner), 'lab owner allowed');
+    check(!MinecraftManager\Operations::permitted($server, (new User)->forceFill(['id'=>73])), 'lab owner only');
     Http::fake([
-        'https://api.modrinth.com/v2/search*' => Http::sequence()->push(['hits'=>[$hit, ['server_side'=>'unsupported'] + $hit]])->push([], 429, ["Retry-After"=>"75"]),
+        'https://api.modrinth.com/v2/projects*' => Http::response([
+            ['id'=>'abc12345','server_side'=>'required'], ['id'=>'unknown1','server_side'=>'unknown'],
+        ]),
+        'https://api.modrinth.com/v2/search*' => Http::sequence()->push(['hits'=>[$hit, ['project_id'=>'unknown1'] + $hit, ['server_side'=>'unsupported'] + $hit]])->push([], 429, ["Retry-After"=>"75"]),
         'https://api.modrinth.com/v2/project/abc12345/version*' => Http::response($versions),
     ]);
     $page = new Minecraft;
@@ -62,13 +69,14 @@ try {
     $page->search(new Modrinth);
     check(count($page->searchResult['items']) === 1, 'filtered search');
     $page->search(new Modrinth);
-    check(count(Http::recorded()) === 2, 'cached requests');
+    check(count(Http::recorded()) === 3, 'cached requests');
     $data = (new ReflectionMethod($page, 'getViewData'))->invoke($page);
     view()->share("errors", new Illuminate\Support\ViewErrorBag());
+    $data['proposal'] = null;
     $html = view('minecraft-manager::overview', $data)->render();
     check(str_contains($html, 'demo.jar') && str_contains($html, 'Demo') && str_contains($html, '&lt;script&gt;'), 'render and escape');
     $mounted = Livewire\Livewire::mount(Minecraft::class);
-    check(str_contains($mounted, "demo.jar"), "Livewire mount");
+    check(str_contains($mounted, 'demo.jar') && str_contains($mounted, 'Testbetrieb'), "Livewire mount");
 
     foreach (['other', 'another'] as $term) {
         try {

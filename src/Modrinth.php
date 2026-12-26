@@ -18,7 +18,7 @@ final class Modrinth
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent('Pelican-MinecraftManager/0.1.0')
+            $response = Http::withUserAgent('Pelican-MinecraftManager/0.2.0')
                 ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(4)
                 ->get('https://api.modrinth.com/v2/'.$path, $params);
 
@@ -35,6 +35,24 @@ final class Modrinth
         });
     }
 
+    public function resolve(string $id, ?string $pin, string $game): array
+    {
+        if (!Plan::validId($id) || ($pin !== null && !Plan::validId($pin))) {
+            throw new \DomainException('Ungültige Referenz.');
+        }
+        $project = $this->get("project/$id", []);
+        if (($project['id'] ?? null) !== $id || !in_array($project['server_side'] ?? null, ['required', 'optional'], true)) {
+            throw new \DomainException('Serverunterstützung nicht bestätigt.');
+        }
+        $versions = $pin ? [$this->get("version/$pin", [])] : $this->get("project/$id/version", [
+            'loaders' => '["paper"]', 'game_versions' => json_encode([$game]),
+        ]);
+        $file = Plan::artifact(Paper::release($versions, $id, $game) ?? [], $game);
+        $file['title'] = (string) $project['title'];
+
+        return $file;
+    }
+
     public function search(string $query, string $game): array
     {
         $data = $this->get('search', [
@@ -46,10 +64,17 @@ final class Modrinth
             throw new RuntimeException('Invalid catalog');
         }
 
+        $hits = array_slice($data['hits'], 0, 5);
+        $ids = array_values(array_filter(array_column($hits, 'project_id'), [Plan::class, 'validId']));
+        if (!$ids) {
+            return [];
+        }
+        // The search index can disagree with current project metadata.
+        $projects = array_column($this->get('projects', ['ids' => json_encode($ids)]), 'server_side', 'id');
         $results = [];
-        foreach (array_slice($data['hits'], 0, 5) as $hit) {
+        foreach ($hits as $hit) {
             $id = $hit['project_id'] ?? null;
-            if (!is_string($id) || !preg_match('/\A[A-Za-z0-9]{1,32}\z/', $id)
+            if (!Plan::validId($id) || !in_array($projects[$id] ?? null, ['required', 'optional'], true)
                 || !in_array($hit['server_side'] ?? null, ['required', 'optional'], true)
                 || !is_string($hit['title'] ?? null)) {
                 continue;

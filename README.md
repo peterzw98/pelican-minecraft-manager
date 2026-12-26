@@ -1,24 +1,35 @@
 # Minecraft Manager für Pelican
 
-**0.1.0 · Testversion im Lesemodus für Pelican 1.0.1**
+**0.2.0 · Testversion für Pelican 1.0.1**
 
-Die erste Ausbaustufe des freigegebenen Hybridmodells unterstützt ein bestehendes Paper-Egg. Sie zeigt den Server, native Links, JAR-Dateien aus /plugins und eine Modrinth-Suche. Es gibt keine Änderungen an Spieldateien, Eggs oder Startparametern.
+Die erste Ausbaustufe des freigegebenen Hybridmodells unterstützt ein bestehendes Paper-Egg. Sie zeigt den Server, native Links, JAR-Dateien aus /plugins und eine Modrinth-Suche. Standardmäßig bleibt der Manager im Lesemodus. Für einen isolierten Testserver gibt es jetzt Installation, Update, Deaktivierung, Reaktivierung und Entfernung über die Panel-Queue.
 
 ## Einrichtung auf einem Testpanel
 
 1. Im Panel die UUID des geprüften Paper-Eggs ermitteln. Die UUID des Servers ist dafür ungeeignet. Das Egg benötigt das Tag minecraft und die Variablen PROJECT mit Wert paper sowie MINECRAFT_VERSION.
 2. In der Panel-Umgebung MM_PAPER_EGGS auf die lokale Egg-UUID setzen. Mehrere UUIDs mit Komma trennen. Ohne diese ausdrückliche Zuordnung bleibt der Manager unsichtbar.
-3. Das Release-ZIP im Pluginmanager importieren, installieren und aktivieren. Alternativ plugin.json, config, resources und src nach plugins/minecraft-manager kopieren und im Panelverzeichnis PHP Artisan mit dem Befehl `php artisan p:plugin:install minecraft-manager` ausführen. Nach Änderungen der Umgebung ggf. den Konfigurationscache erneuern und lang laufende Prozesse neu laden.
-4. Als Besitzer oder berechtigter Subuser mit file.read den Server öffnen. Im Menü Minecraft auswählen. Bei einer konkreten Spielversion wie 1.21.4 nach WorldEdit suchen. Keine Startvariable allein für diesen Test ändern.
+3. Das Release-ZIP im Pluginmanager importieren, installieren und aktivieren. Alternativ plugin.json, config, database, resources und src nach plugins/minecraft-manager kopieren und im Panelverzeichnis PHP Artisan mit dem Befehl `php artisan p:plugin:install minecraft-manager` ausführen. Nach Änderungen der Umgebung ggf. den Konfigurationscache erneuern und lang laufende Prozesse neu laden.
+4. Als Besitzer oder berechtigter Subuser mit file.read den Server öffnen. Im Menü Minecraft auswählen. Bei einer konkreten Spielversion wie 1.21.4 nach LuckPerms suchen. Keine Startvariable allein für diesen Test ändern.
 
 Die Suche verwendet die **konfigurierte** Spielversion. Eine abweichende laufende JAR erkennt diese Version noch nicht. Bei latest oder einem anderen Projekt bleibt die Suche aus. Aus den ersten fünf Modrinth-Treffern werden nur stabile Releases mit passender Spielversion, Paper-Loader, Serverunterstützung und primärer JAR angezeigt. Suchbegriff, Spielversion und Loader gehen an Modrinth. Ergebnisse werden fünf Minuten zwischengespeichert. Die Dateiliste ist kein Nachweis aktiver Plugins.
+
+## Optionaler Schreibtest
+
+Nur auf einem entbehrlichen Testserver ohne fremde Benutzer, Zeitpläne, parallele SFTP-Zugriffe oder weitere schreibende Plugins. MM_LAB_SERVER auf die **volle Server-UUID** setzen, QUEUE_CONNECTION=database mit derselben Panel-Datenbank verwenden und Queue-Worker nach Installation oder Aktualisierung neu starten. Der vorhandene Ordner /plugins muss ein echtes Verzeichnis ohne fremde JARs sein. Nur der Eigentümer darf schreiben. Auf allen anderen Servern bleibt der Manager lesend.
+
+1. Gestoppten Server öffnen, „Plugins entdecken“ nach ViaBackwards durchsuchen und „Installation prüfen“ wählen.
+2. Versionsliste samt Pflichtbibliothek prüfen. Die Sicherung ist vorausgewählt und belegt einen Backup-Platz. Nur im entbehrlichen Labor auf die Sicherung verzichten.
+3. Bestätigen und Auftrag abwarten. Bei einem Fehler den Status prüfen. Ein abgeschlossener Auftrag bestätigt ausschließlich Dateinamen und Hashes. Der Manager startet den Server nicht.
+4. Über „Verwaltete Plugins“ die Aktionen testen. Zum Entfernen erst das abhängige Plugin und dann die nicht mehr benötigte Bibliothek wählen. Konfigurationen bleiben erhalten.
+
+Die Datenbankmigration legt mm_operations an. Vor der Deinstallation den Bestand und das Journal sichern. Nach einer Wiederherstellung muss der Dateistand zur gespeicherten Zuordnung passen. Die Testversion importiert keine vorhandenen JARs. Keine Nutzung im Produktivbetrieb.
 
 ## Tests und Grenzen
 
 - `php tests/run.php` prüft die Filter ohne Panel-Abhängigkeiten.
 - `sh tests/panel.sh` startet aus dem Repository einen flüchtigen Rootless-Podman-Container mit dem offiziellen Panel-Image, SQLite und deaktiviertem Netzwerk. Das Image muss lokal vorliegen oder beim ersten Start heruntergeladen werden.
 - Reale Pelican-Klassen, Plugininstallation, Route und Livewire-Rendering werden geprüft. Die Modelle enthalten synthetische Testdaten. Wings-Dateiliste und Modrinth-Antworten sind simuliert. Eine öffentliche WorldEdit-Abfrage wurde zusätzlich separat geprüft.
-- P0 bleibt für einen echten Wings-Node, Binärtransfer, Queue-Wiederanlauf und Backup-Restore offen. P1 liegt als lesende Testversion vor. P2 ist bis zum Nachweis des sicheren Schreib- und Wiederherstellungswegs zurückgestellt.
+- [Testergebnisse mit echtem Panel und Wings](docs/LAB.md) dokumentieren die zusätzlichen Prüfungen und den verbleibenden Umfang. Die ursprünglichen Architektur- und Roadmap-Dokumente beschreiben auch zukünftige Funktionen.
 
 ## Lesereihenfolge
 

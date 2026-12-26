@@ -30,3 +30,43 @@ $files = array_map(fn ($name) => ['name'=>$name, 'file'=>true, 'symlink'=>false]
     ['b.jar', 'a.JAR', '../bad.jar', 'dir\\bad.jar', 'c.jar.disabled', 'config.yml']);
 $files[] = ['name'=>'link.jar', 'file'=>true, 'symlink'=>true];
 check(Paper::jars($files) === ['a.JAR','b.jar'], 'directory filter');
+
+require_once __DIR__.'/../src/Plan.php';
+use MinecraftManager\Plan;
+
+function rejects(callable $fn, string $test): void
+{
+    try {
+        $fn();
+    } catch (DomainException) {
+        check(true, $test);
+        return;
+    }
+    throw new RuntimeException($test);
+}
+
+$v = $versions[0];
+$v['dependencies'] = json_decode(file_get_contents(__DIR__.'/dependencies.json'), true, flags: JSON_THROW_ON_ERROR);
+$v['files'][0] += ['url'=>'https://cdn.modrinth.com/data/abc12345/versions/correct1/demo.jar',
+    'size'=>123, 'hashes'=>['sha512'=>str_repeat('f', 128)]];
+$plugin = Plan::artifact($v, '1.21.4');
+check($plugin['requires'] === ['library1'=>'release1'] && $plugin['conflicts'] === ['clash003'], 'dependencies');
+$bad = $v;
+$bad['files'][0]['url'] = 'https://other.invalid/demo.jar';
+rejects(fn () => Plan::artifact($bad, '1.21.4'), 'untrusted CDN');
+$bad = $v;
+$bad['files'][0]['hashes'] = [];
+rejects(fn () => Plan::artifact($bad, '1.21.4'), 'missing SHA-512');
+$lib = ['id'=>'library1','version'=>'release1','requires'=>[]] + $plugin;
+$resolve = fn ($key) => $key === 'library1' ? $lib : $plugin;
+$both = Plan::change([], 'install', 'abc12345', $resolve);
+check(count($both) === 2, 'automatic dependency');
+rejects(fn () => Plan::change($both, 'disable', 'library1', $resolve), 'dependency in use');
+rejects(fn () => Plan::change($both, 'remove', 'library1', $resolve), 'removal blocked');
+rejects(fn () => Plan::change($both, 'install', 'abc12345', $resolve), 'already installed');
+rejects(fn () => Plan::change([], 'install', 'abc12345', fn () => ['requires'=>['abc12345'=>null]] + $plugin), 'cycle');
+rejects(fn () => Plan::change(['clash003'=>['id'=>'clash003'] + $lib], 'install', 'abc12345', $resolve), 'conflict');
+$off = Plan::change($both, 'disable', 'abc12345', $resolve);
+check(Plan::filename($off['abc12345']) === 'mm-abc12345-correct1.jar.disabled', 'disabled path');
+check(Plan::change($off, 'enable', 'abc12345', $resolve) === $both, 'reactivation');
+check(Plan::change($both, 'remove', 'abc12345', $resolve) === ['library1'=>$lib], 'library retained');

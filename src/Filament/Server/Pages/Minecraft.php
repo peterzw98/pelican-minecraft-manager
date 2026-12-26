@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Locked;
 use MinecraftManager\Modrinth;
 use MinecraftManager\Paper;
+use MinecraftManager\Operations;
+use Illuminate\Support\Facades\DB;
+use DomainException;
 use Throwable;
 
 class Minecraft extends Page
@@ -44,22 +47,66 @@ class Minecraft extends Page
         return Filament::getTenant();
     }
 
-    private function version(Server $server): ?string
-    {
-        $vars = [];
-        foreach ($server->variables as $var) {
-            $vars[$var->env_variable] = $var->server_value ?? $var->default_value;
-        }
+    #[Locked]
+    public ?array $proposal = null;
+    public bool $backup = true;
 
-        return Paper::version($vars);
+    public function preview(string $action, string $id): void
+    {
+        $server = $this->server();
+        $this->proposal = null;
+        $this->backup = true;
+        abort_unless(Operations::permitted($server, auth()->user()), 403);
+        if (!RateLimiter::attempt('mm:preview:'.$server->uuid, 10, fn () => true)) {
+            $this->addError('plan', 'Bitte warte einen Moment.');
+            return;
+        }
+        try {
+            $this->proposal = Operations::preview($server, auth()->user(), $action, $id);
+        } catch (DomainException $e) {
+            $this->addError('plan', $e->getMessage());
+        } catch (Throwable) {
+            $this->addError('plan', 'Vorschau derzeit nicht verfügbar.');
+        }
+    }
+
+    public function confirmPlan(): void
+    {
+        $server = $this->server();
+        abort_unless($this->proposal && Operations::permitted($server, auth()->user()), 403);
+        try {
+            Operations::submit($server, auth()->user(), $this->proposal, $this->backup);
+            $this->proposal = null;
+        } catch (DomainException $e) {
+            $this->addError('plan', $e->getMessage());
+        } catch (Throwable) {
+            $this->addError('plan', 'Auftrag konnte nicht übernommen werden.');
+        }
+    }
+
+    public function reconcile(int $operation): void
+    {
+        $server = $this->server();
+        abort_unless(Operations::permitted($server, auth()->user()), 403);
+        try {
+            (new \MinecraftManager\ApplyPlan($operation))->reconcile($server, auth()->user());
+        } catch (Throwable) {
+            $this->addError('plan', 'Dateien entsprechen keinem bestätigten Stand oder Server läuft noch.');
+        }
+    }
+
+    public function cancelPreview(): void
+    {
+        $this->proposal = null;
     }
 
     public function search(Modrinth $catalog): void
     {
         $server = $this->server();
-        $game = $this->version($server);
+        $game = Operations::game($server);
         abort_unless($game !== null, 409);
         $this->searchResult = null;
+        $this->proposal = null;
         $this->query = trim($this->query);
         $this->validate(['query' => 'required|string|min:2|max:70'], [
             'query.*' => 'Bitte gib 2 bis 70 Zeichen ein.',
@@ -84,7 +131,7 @@ class Minecraft extends Page
     protected function getViewData(): array
     {
         $server = $this->server();
-        $game = $this->version($server);
+        $game = Operations::game($server);
         $links = ['Konsole' => Console::getUrl(tenant: $server)];
         if (FileResource::canViewAny()) {
             $links['Dateien'] = FileResource::getUrl(tenant: $server);
@@ -106,6 +153,10 @@ class Minecraft extends Page
             $result = null;
         }
 
-        return compact('server', 'game', 'links', 'jars', 'result');
+        $lab = $game && Operations::permitted($server, auth()->user());
+        $inventory = $lab ? Operations::inventory($server->uuid) : [];
+        $last = $lab ? DB::table('mm_operations')->where('server', $server->uuid)->latest('id')->first() : null;
+
+        return compact('lab', 'inventory', 'last', 'server', 'game', 'links', 'jars', 'result');
     }
 }

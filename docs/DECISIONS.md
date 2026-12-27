@@ -22,6 +22,10 @@
 | 16 | CurseForge-Packs nur als Serverpaket (0.9.0) | Das Clientpack nennt weder Prüfsummen noch, welche Mods auf den Server gehören. Minecraft- und Loader-Version stammen aus dem Manifest des Clientpacks. |
 | 17 | Ausnahme zu Nr. 05 für CurseForge (0.9.0) | Es gibt dort keine verlässliche Angabe zur Serverunterstützung. Als reine Clientdateien markierte Versionen werden abgelehnt, Dateien ohne Angabe zugelassen. |
 | 18 | Java-Version aus der Datei lesen (0.9.1) | Weder Modrinth noch CurseForge nennt sie. Bei Plugins und Fabric zählt die Hauptklasse, sonst die häufigste Version der ersten Klassen. Ist nichts erkennbar, wird installiert wie bisher. |
+| 19 | Welten nur aus zip-Archiven, deren Verzeichnis vorher geprüft ist (1.0.0) | Wings folgt beim Entpacken `../` und Verknüpfungen und überschreibt damit Dateien des Servers. Bei zip steht das Verzeichnis am Ende und lässt sich vorab streng prüfen, bei tar.gz nicht. |
+| 20 | CurseForge-Packs auch ohne Serverpaket (1.0.0) | Ersetzt Nr. 16 für Packs ohne nutzbares Serverpaket. Reine Spielermods werden über die Angaben von CurseForge und Modrinth erkannt. Gesperrte Dateien kommen nur dann von Modrinth, wenn sie dort mit gleicher Prüfsumme liegen, sonst wird das Pack abgelehnt. |
+| 21 | Hangar als zweite Pluginquelle (1.0.0) | Betrieben vom Paper-Team, liefert SHA-256. Nur Releases im Kanal „Release“ und nur Dateien, die Hangar selbst ausliefert. |
+| 22 | Köpfe direkt von Mojang, keine Bilder der Gegenstände (1.0.0) | Kein weiterer Dienst erfährt, wer auf dem Server spielt. Die Texturen der Gegenstände dürfen nicht weiterverbreitet werden. |
 
 ## Umfang der Freigabe
 

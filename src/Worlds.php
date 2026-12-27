@@ -76,7 +76,7 @@ final class Worlds
 
     public static function validName(string $name): bool
     {
-        return preg_match('/\A[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,59}(?<![ .])\z/', $name) === 1 && !in_array(strtolower($name), self::OTHER, true);
+        return preg_match('/\A[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,59}(?<![ .])\z/', $name) === 1 && !in_array(strtolower($name), [...self::OTHER, 'server'], true);
     }
 
     /**

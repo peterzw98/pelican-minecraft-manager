@@ -1,24 +1,22 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 26.12.2026, Version 0.9.1
+## Stand am 27.12.2026, Version 1.0.0
 
 | Phase | Stand | Was fehlt |
 |---|---|---|
 | P0 Integration | Fertig | Fremdspiel nur im Filtertest geprüft, nicht mit echtem Server |
 | P1 Lesen | Fertig | Nichts Wesentliches |
-| P2 Plugins | Fertig | Verhalten bei vollem Datenträger des Nodes, geprüft ist nur das Limit des Servers |
-| P3 Software | Fertig | Forge für Minecraft 26.x, Welten umbenennen, löschen oder hochladen |
-| P4 Mods und Packs | Weitgehend fertig | Quilt-Packs, CurseForge-Packs ohne Serverpaket, CurseForge mit eigenem Schlüssel gegen die echte API |
-| P5 Spieler | Erster Umfang fertig | Test mit echten Mitspielern, Skins und Item-Bilder, Verlauf der Anmeldungen |
-| P6 Ausbau | Nicht begonnen | Alles |
+| P2 Plugins | Fertig | Nichts Wesentliches |
+| P3 Software | Fertig | Nichts Wesentliches |
+| P4 Mods und Packs | Fertig | CurseForge mit eigenem Schlüssel gegen die echte API |
+| P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Bilder der Gegenstände entfallen aus rechtlichen Gründen. |
+| P6 Ausbau | Hangar fertig | Spigot-Build, Companion, FTB. Nicht geplant. |
 
-### Nächste Schritte nach Nutzen
+### Vor dem Einsatz beim Betreiber
 
 1. **CurseForge mit eigenem Schlüssel testen.** Geprüft ist bisher der Spiegel, der Weg mit Schlüssel nur mit simulierten Antworten.
-2. **Mit echten Mitspielern testen.** Spielerliste, Kick und gespeicherte Inventare wurden bisher nur mit Testdaten geprüft.
-3. **Fehlermeldungen übersetzen.** Meldungen aus der Prüfung gibt es nur auf Deutsch.
-4. **Große, länger bespielte Welten testen.** Backups und Rückwege wurden nur mit Welten bis 13 MB geprüft.
-5. **Quilt-Packs** und danach P6, zum Beispiel Hangar als weitere Quelle.
+2. **Probelauf mit echten Mitspielern** auf einem Server, dessen Ausfall verkraftbar ist.
+3. **Lizenz bestätigen**, bevor das Plugin veröffentlicht wird. Vorgeschlagen ist GPL-3.0-only.
 
 ## Machbarkeit
 

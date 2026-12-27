@@ -1,6 +1,6 @@
 # Spielerverwaltung und Inventar
 
-Umgesetzt sind in 0.8.0 die Spielerliste aus Whitelist, OP- und Bannliste und gespeicherten Daten, die Abfrage der Online-Spieler über `list`, die Moderation über Konsolenbefehle und die Ansicht der gespeicherten Werte samt Inventar mit Item-IDs. Live-Werte, Skins, Texturen und ein Companion sind geplant und unten beschrieben.
+Umgesetzt sind die Spielerliste aus Whitelist, OP- und Bannliste und gespeicherten Daten, die Abfrage der Online-Spieler über `list`, die Moderation über Konsolenbefehle und die Ansicht der gespeicherten Werte samt Inventar mit Item-IDs. Seit 1.0.0 kommen die Köpfe der Spieler und ihre letzten Besuche dazu. Die Besuche stammen aus `logs/latest.log` und den fünf neuesten archivierten Logs. Live-Werte, Texturen der Gegenstände und ein Companion sind nicht umgesetzt und unten nur beschrieben.
 
 ## Was ist wirklich live?
 

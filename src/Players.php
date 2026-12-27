@@ -213,7 +213,7 @@ final class Players
         $uuids = array_values(array_filter($uuids, fn ($uuid) => self::uuid($uuid) && $uuid[14] === '4'));
         $missing = array_values(array_filter($uuids, fn ($uuid) => !Cache::has("mm:head:$uuid")));
         $load = fn (array $urls) => $urls ? Http::pool(fn ($pool) => array_map(fn ($key) => $pool->as($key)->withUserAgent(Modrinth::AGENT)->withoutRedirecting()
-            ->connectTimeout(2)->timeout(4)->get($urls[$key]), array_keys($urls))) : [];
+            ->connectTimeout(1)->timeout(2)->get($urls[$key]), array_keys($urls))) : [];
         $body = fn (mixed $response) => $response instanceof Response && $response->ok() && strlen($response->body()) <= 65536 ? $response->body() : '';
         $skins = [];
         foreach ($load(array_combine($missing, array_map(fn ($uuid) => 'https://sessionserver.mojang.com/session/minecraft/profile/'.str_replace('-', '', $uuid), $missing))) as $uuid => $response) {

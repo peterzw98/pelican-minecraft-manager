@@ -2,24 +2,24 @@
 
 Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Navigation von Minecraft-Servern. Welche Seiten erscheinen, hängt von der Software ab:
 
-| Seite | Paper, Purpur | Vanilla | Fabric, Forge, NeoForge | Quilt |
-|---|---|---|---|---|
-| Plugins | ja | nein | nein | nein |
-| Mods | nein | nein | ja | ja |
-| Modpacks | nein | nein | ja | nein |
-| Server-Software | ja | ja | ja | ja |
-| Spieleinstellungen | ja | ja | ja | ja |
-| Spieler | ja | ja | ja | ja |
+| Seite | Paper, Purpur | Vanilla | Fabric, Quilt, Forge, NeoForge |
+|---|---|---|---|
+| Plugins | ja | nein | nein |
+| Mods | nein | nein | ja |
+| Modpacks | nein | nein | ja |
+| Server-Software | ja | ja | ja |
+| Spieleinstellungen | ja | ja | ja |
+| Spieler | ja | ja | ja |
 
-- **Plugins** und **Mods** durchsuchen Modrinth und auf Wunsch CurseForge und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
+- **Plugins** und **Mods** durchsuchen Modrinth, bei Plugins auch Hangar und auf Wunsch CurseForge, und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
 - **Modpacks** installiert, aktualisiert und entfernt Packs von Modrinth und CurseForge. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
 - **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
-- **Spieleinstellungen** ändert die gängigen Werte der `server.properties` und zeigt die vorhandenen Welten.
-- **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar.
+- **Spieleinstellungen** ändert die gängigen Werte der `server.properties`. Welten lassen sich dort aktivieren, umbenennen, löschen und aus einem zip-Archiv einspielen.
+- **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar und die letzten Besuche laut Server-Log.
 
-Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor. Einige Fehlermeldungen gibt es bisher nur auf Deutsch.
+Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 0.9.1** für Pelican 1.0.1. Noch nicht für den Produktivbetrieb.
+**Version 1.0.0** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -58,32 +58,36 @@ Besitzer und Administratoren dürfen alles. Unterbenutzer brauchen das Minecraft
 |---|---|---|
 | `minecraft.content` | Plugins, Mods und Modpacks ändern | Dateien lesen, anlegen, ändern und löschen, Backups sehen und erstellen |
 | `minecraft.software` | Software wechseln, auch durch ein Modpack | Alles aus der Zeile darüber, Startvariablen und Docker-Image ändern, Server neu installieren |
-| `minecraft.settings` | Spieleinstellungen speichern | Dateien ändern |
+| `minecraft.settings` | Spieleinstellungen speichern, Welten ändern | Dateien ändern, für Welten zusätzlich `minecraft.content` und alles aus dessen Zeile |
 | `minecraft.players` | Spieler verwalten | Konsolenbefehle senden |
 
 Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 
 ## Verhalten
 
-- Für Änderungen an Software, Plugins und Mods muss der Server gestoppt sein. Bis zum Abschluss lehnt Wings jeden Start ab, auch den aus Zeitplänen.
-- Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks und Softwarewechseln ist es Pflicht.
+- Für Änderungen an Software, Plugins, Mods und Welten muss der Server gestoppt sein. Bis zum Abschluss lehnt Wings jeden Start ab, auch den aus Zeitplänen.
+- Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks, Softwarewechseln und beim Löschen einer Welt ist es Pflicht.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
-- Heruntergeladen wird nur von den Servern von Modrinth und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, CurseForge nur das schwächere SHA-1.
+- Heruntergeladen wird nur von den Servern von Modrinth, Hangar und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, Hangar SHA-256, CurseForge nur das schwächere SHA-1.
 - Plugins und Mods, die eine neuere Java-Version als die des Servers brauchen, werden vor der Installation abgelehnt. Die Kataloge nennen sie nicht, deshalb liest das Plugin sie aus der Datei. Nicht geprüft werden Mods innerhalb eines Modpacks, Archive mit mehr als 20000 Dateien und Server, deren Docker-Image die Java-Version nicht im Namen trägt.
-- Braucht eine Mod eine Bibliothek, die schon aus dem anderen Katalog installiert ist, wird diese verwendet. Dieselbe Mod aus beiden Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
+- Braucht eine Mod eine Bibliothek, die schon aus einem anderen Katalog installiert ist, wird diese verwendet. Dieselbe Mod aus zwei Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
 - Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Bleibt dadurch ein Ordner zurück, den das Plugin nicht kennt, lehnt es einen Softwarewechsel ab, bis der Ordner gelöscht oder verschoben ist. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
+- Eine Welt zum Einspielen kommt zuerst unter „Dateien“ als zip in den Hauptordner des Servers. Das Plugin entpackt sie in einen leeren Ordner und übernimmt sie nur, wenn genau eine Welt darin liegt. Archive mit Pfaden oder Verknüpfungen, die aus dem Ordner herausführen, werden vorher abgelehnt.
+- Bietet der Autor eines CurseForge-Packs kein nutzbares Serverpaket an, verwendet das Plugin das Pack für Spieler und lässt die Mods weg, die als reine Spielermods bekannt sind. Der Dialog weist darauf hin. Bleibt eine unbekannte übrig, startet der Server unter Umständen nicht.
+- Köpfe der Spieler lädt das Panel mit deren UUID von Mojang.
 - Eine Welt lässt sich nur auf neuere Minecraft-Versionen übernehmen. Zwischen verschiedenen Softwarearten geht das nur bei Paper und Purpur.
 
 ## Grenzen
 
 - Höchstens 100 verwaltete Plugins oder Mods, 512 MiB je Datei und 2 GiB insgesamt
-- Modpacks bis 12000 Dateien. Modrinth-Packs nur mit Dateien von Modrinth, Quilt-Packs gar nicht.
-- CurseForge-Packs nur, wenn der Autor ein Serverpaket anbietet, in dem die Mods liegen. Skripte daraus werden nicht ausgeführt.
-- Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab.
-- Minecraft ab 1.16.5, Purpur ab 1.17, Forge nur bis zu den 1.x-Versionen, weil das Egg für 26.x keine Startdateien anlegt
+- Modpacks bis 12000 Dateien. Modrinth-Packs nur mit Dateien von Modrinth. Skripte aus Packs werden nicht ausgeführt.
+- Quilt-Server bekommen immer den neuesten Loader, weil das Egg keinen anderen anbietet.
+- Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab. Dasselbe gilt für Plugins, die Hangar nur auf eine fremde Seite verlinkt.
+- Minecraft ab 1.16.5, Purpur ab 1.17
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
-- Welten werden nur angezeigt, nicht umbenannt oder gelöscht.
+- Weltarchive bis 2 GiB und nur als zip. Größere Welten gehören per SFTP auf den Server.
+- Gegenstände erscheinen mit Namen statt Bild, weil die Bilder Mojang gehören. Köpfe gibt es nur für Spieler mit Minecraft-Konto.
 
 ## Tests
 

@@ -146,3 +146,25 @@ Geprüft am 26.12.2026 (UTC). WorldEdit 7.4.6 von CurseForge ließ sich unter 0.
 | WorldEdit mit Java 25 | Installiert und beim Start geladen. |
 | Wechsel auf Paper 1.21.10 mit installiertem WorldEdit | Abgelehnt, weil der Server danach mit Java 21 liefe. |
 | Beliebte Plugins und Mods aus beiden Katalogen | 44 Dateien für Paper, Fabric, Forge und NeoForge gelesen, jeweils in höchstens 0,9 Sekunden. Zu neu waren nur WorldEdit und VeinMiner Enchantment. |
+
+## Ergänzung zu 1.0.0
+
+Geprüft am 26. und 27.12.2026 (UTC) über Panel, Queue und Wings. CurseForge lief wieder über den Spiegel.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Datenbanken | MariaDB 11.8.10, MySQL 8.4.13 und PostgreSQL 17.12: Migration, Installieren, Deaktivieren, Aktivieren und Entfernen eines Plugins und ein Änderungsplan mit 8416 Dateien. |
+| Große Welt | 2 GB. Backup von 2813 MB in 8 Sekunden, Buildwechsel insgesamt 30 Sekunden, Welt bytegleich. Danach gelöscht und bytegleich aus dem Backup geholt. |
+| Voller Datenträger | Serverordner auf einem fast vollen Dateisystem. Eine Mod-Installation wurde zurückgerollt, alle Dateien bytegleich. Ein Softwarewechsel blieb gesperrt stehen und ließ sich nach dem Freiräumen über „Erneut zurücksetzen“ abschließen. |
+| Welten | Eingespielt (338 MB, bytegleich), aktiviert, samt Nether umbenannt und mit Backup gelöscht. Ein kaputtes Archiv und eine Welt aus einer neueren Minecraft-Version wurden abgelehnt. |
+| Bösartige Weltarchive | Pfade mit `../` und eine Verknüpfung nach außen vor dem Entpacken abgelehnt, `server.properties` unverändert. |
+| Hangar | ViaRewind mit den von Modrinth installierten Bibliotheken ViaVersion und ViaBackwards auf Paper 1.21.8 installiert, beim Start geladen und entfernt. Von 20 beliebten Plugins waren 15 auflösbar, 5 verlinkt Hangar nur extern. |
+| Quilt-Pack | Adrenaline auf 1.20.4 installiert, Mods geladen, EULA-Abfrage erreicht. Sodium Plus ließ sich installieren, stürzt aber wegen der enthaltenen Mod lilac beim Start ab. |
+| CurseForge-Pack ohne Serverpaket | E.A.L Cozy Farming Pack auf Forge 1.20.1 mit 34 Mods installiert, Server nach dem Start bereit. |
+| Forge 26.4.1 | Installiert, Build zweimal gewechselt, EULA-Abfrage erreicht. |
+| Spieler | Bot auf dem Paper-Server ohne Kontoprüfung: Inventar, Whitelist, OP, Kick mit Grund, Bann mit abgelehnter Anmeldung, Entsperren und Besuchsliste. |
+| Köpfe | Für zwei echte Konten geladen, für Spieler ohne Konto bleibt das Feld leer. |
+
+Dabei gefunden und behoben: Wings folgt beim Entpacken `../` und Verknüpfungen, ein Testarchiv überschrieb so die `server.properties` von MM-Control. Eine zweite Quilt-Installation behielt die alten Bibliotheken, der Server startete danach nicht. Bei vollem Datenträger nannte die Meldung keinen Grund.
+
+Nicht geprüft sind echte Mitspieler, CurseForge mit eigenem Schlüssel und die neuen Knöpfe im Browser. Deren Seiten wurden nur über die Ausgabe des Panels geprüft.

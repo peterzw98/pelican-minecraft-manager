@@ -225,11 +225,14 @@ return [
         ],
     ],
     'config' => [
+        'eggs' => 'Eggs',
+        'eggs_help' => 'Choose the matching egg for each software. Only servers with one of these eggs get the pages of this plugin, and only this software is offered for switching. The list contains eggs with the tag “minecraft”.',
+        'egg_twice' => 'This egg is also selected for :name. Each egg may only be used for one software.',
         'curseforge_key' => 'CurseForge API key',
         'curseforge_key_help' => 'Optional, from console.curseforge.com. Leave empty to remove it.',
         'locked' => 'This value is set outside the panel or the .env file is read only. It cannot be changed here.',
-        'saved' => 'Key saved',
-        'failed' => 'The key could not be saved',
+        'saved' => 'Settings saved',
+        'failed' => 'The settings could not be saved',
     ],
     'permissions' => [
         'minecraft_title' => 'Minecraft',

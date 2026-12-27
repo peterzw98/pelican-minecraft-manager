@@ -4,11 +4,15 @@ namespace MinecraftManager;
 
 use App\Contracts\Plugins\HasPluginSettings;
 use App\Helpers\ProcessEnv;
+use App\Models\Egg;
 use App\Traits\EnvironmentWriterTrait;
+use Closure;
 use Filament\Contracts\Plugin;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\{Select, TextInput};
 use Filament\Notifications\Notification;
 use Filament\Panel;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
 
 final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
@@ -31,15 +35,43 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
 
     public function getSettingsFormData(): array
     {
-        return ['curseforge_key' => config('minecraft-manager.curseforge.key')];
+        $eggs = array_keys($this->eggs());
+
+        return [
+            // Eggs that were deleted or lost their tag have no effect and cannot be shown.
+            'eggs' => array_map(fn ($uuids) => array_values(array_intersect($uuids, $eggs)), config('minecraft-manager.eggs')),
+            'curseforge_key' => config('minecraft-manager.curseforge.key'),
+        ];
     }
 
     public function getSettingsForm(): array
     {
-        // A value from the environment of the container always wins over the .env file.
-        $locked = ProcessEnv::has('MM_CURSEFORGE_KEY') || !$this->environmentIsWritable();
+        $eggs = $this->eggs();
+        $selects = [];
+        foreach (config('minecraft-manager.egg_variables') as $kind => $variable) {
+            $locked = $this->locked($variable);
+            $selects[] = Select::make("eggs.$kind")
+                ->label(LoaderProfiles::KINDS[$kind]['name'])
+                ->helperText($locked ? trans('minecraft-manager::strings.config.locked') : null)
+                ->options($eggs)
+                ->multiple()
+                ->searchable()
+                ->rule(fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get, $kind) {
+                    foreach (LoaderProfiles::KINDS as $other => $profile) {
+                        if ($other !== $kind && array_intersect((array) $value, $get("eggs.$other") ?? [])) {
+                            $fail(trans('minecraft-manager::strings.config.egg_twice', ['name' => $profile['name']]));
+                        }
+                    }
+                })
+                ->disabled($locked);
+        }
+        $locked = $this->locked('MM_CURSEFORGE_KEY');
 
         return [
+            Section::make(trans('minecraft-manager::strings.config.eggs'))
+                ->description(trans('minecraft-manager::strings.config.eggs_help'))
+                ->columns()
+                ->schema($selects),
             TextInput::make('curseforge_key')
                 ->label(trans('minecraft-manager::strings.config.curseforge_key'))
                 ->helperText(trans('minecraft-manager::strings.config.'.($locked ? 'locked' : 'curseforge_key_help')))
@@ -54,14 +86,20 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
 
     public function saveSettings(array $data): void
     {
-        // A locked field is not submitted.
-        if (!array_key_exists('curseforge_key', $data)) {
+        // Locked fields are not submitted.
+        $values = array_key_exists('curseforge_key', $data) ? ['MM_CURSEFORGE_KEY' => (string) $data['curseforge_key']] : [];
+        foreach (config('minecraft-manager.egg_variables') as $kind => $variable) {
+            if (isset($data['eggs'][$kind])) {
+                $values[$variable] = implode(',', $data['eggs'][$kind]);
+            }
+        }
+        if (!$values) {
             return;
         }
 
         // The panel swallows exceptions from here, so a failure has to be shown by the plugin.
-        $saved = rescue(function () use ($data) {
-            $this->writeToEnvironment(['MM_CURSEFORGE_KEY' => (string) $data['curseforge_key']]);
+        $saved = rescue(function () use ($values) {
+            $this->writeToEnvironment($values);
 
             return true;
         }, false);
@@ -70,5 +108,17 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
             ->title(trans('minecraft-manager::strings.config.'.($saved ? 'saved' : 'failed')))
             ->status($saved ? 'success' : 'danger')
             ->send();
+    }
+
+    /** A value from the environment of the container always wins over the .env file. */
+    private function locked(string $variable): bool
+    {
+        return ProcessEnv::has($variable) || !$this->environmentIsWritable();
+    }
+
+    /** @return array<string, string> Names of the eggs this plugin can work with, by UUID */
+    private function eggs(): array
+    {
+        return Egg::orderBy('name')->get()->filter(fn (Egg $egg) => in_array('minecraft', $egg->tags ?? [], true))->pluck('name', 'uuid')->all();
     }
 }

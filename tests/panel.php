@@ -499,8 +499,9 @@ try {
         $schema->fill(['curseforge_key' => $value]);
         $settings->saveSettings($schema->getState());
     };
+    $keep = fn (array $values) => array_intersect_key($values, ['KEEP_ME' => 1, 'MM_CURSEFORGE_KEY' => 1]);
     $submit(' $2a$10$abc/DEF.ghiJKL ');
-    check($stored() === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => '$2a$10$abc/DEF.ghiJKL'], 'key saved without spaces, other values kept');
+    check($keep($stored()) === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => '$2a$10$abc/DEF.ghiJKL'], 'key saved without spaces, other values kept');
     try {
         $submit("a\nAPP_KEY=x");
         $refused = false;
@@ -509,14 +510,14 @@ try {
     }
     check($refused && $stored()['MM_CURSEFORGE_KEY'] === '$2a$10$abc/DEF.ghiJKL', 'malformed key refused');
     $submit('');
-    check($stored() === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => ''], 'key removed');
+    check($keep($stored()) === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => ''], 'key removed');
     config(['minecraft-manager.curseforge.key' => 'from-config']);
-    check($settings->getSettingsFormData() === ['curseforge_key' => 'from-config'], 'form shows the current key');
+    check($settings->getSettingsFormData()['curseforge_key'] === 'from-config', 'form shows the current key');
     App\Helpers\ProcessEnv::capture(['MM_CURSEFORGE_KEY' => 'x']);
-    check($settings->getSettingsForm()[0]->isDisabled(), 'locked if the container sets the key');
+    check($form()->getFlatFields(withHidden: true)['curseforge_key']->isDisabled(), 'locked if the container sets the key');
     App\Helpers\ProcessEnv::capture([]);
     config(['panel.env_read_only' => true]);
-    check($settings->getSettingsForm()[0]->isDisabled(), 'locked if .env is read only');
+    check($form()->getFlatFields(withHidden: true)['curseforge_key']->isDisabled(), 'locked if .env is read only');
     $shown = function () {
         $mailbox = app(\Filament\Notifications\NotificationMailbox::class);
         $mailbox->flush();
@@ -528,6 +529,48 @@ try {
     check($shown() === 'danger' && $stored()['MM_CURSEFORGE_KEY'] === '', 'a failed save is reported');
     config(['panel.env_read_only' => false, 'minecraft-manager.curseforge.key' => '']);
     check((new App\Models\Plugin)->forceFill(['namespace' => 'MinecraftManager', 'class' => 'MinecraftManagerPlugin'])->hasSettings(), 'panel offers the settings');
+    // Eggs for each software
+    $eggs = [];
+    foreach (['Paper A' => ['minecraft'], 'Paper B' => ['minecraft'], 'Forge' => ['minecraft', 'x'], 'Rust' => ['rust']] as $name => $tags) {
+        $eggs[$name] = (string) Str::uuid();
+        $values = ['uuid' => $eggs[$name], 'name' => $name, 'tags' => json_encode($tags)];
+        foreach (Schema::getColumns('eggs') as $column) {
+            if (!$column['nullable'] && $column['default'] === null && !$column['auto_increment'] && !isset($values[$column['name']])) {
+                $values[$column['name']] = str_contains($column['type'], 'char') || str_contains($column['type'], 'text') ? '[]' : 0;
+            }
+        }
+        DB::table('eggs')->insert($values);
+    }
+    $choose = function (array $choice) use ($form, $settings) {
+        $schema = $form();
+        $schema->fill(['eggs' => $choice, 'curseforge_key' => '']);
+        $settings->saveSettings($schema->getState());
+    };
+    $refuses = function (array $choice) use ($choose) {
+        try {
+            $choose($choice);
+        } catch (Illuminate\Validation\ValidationException) {
+            return true;
+        }
+
+        return false;
+    };
+    $options = $form()->getFlatFields(withHidden: true)['eggs.paper']->getOptions();
+    check(isset($options[$eggs['Paper A']], $options[$eggs['Forge']]) && !isset($options[$eggs['Rust']]), 'only minecraft eggs offered');
+    $choose(['paper' => [$eggs['Paper A'], $eggs['Paper B']], 'forge' => [$eggs['Forge']]]);
+    check($stored()['MM_PAPER_EGGS'] === $eggs['Paper A'].','.$eggs['Paper B'] && $stored()['MM_FORGE_EGG'] === $eggs['Forge'] && $stored()['MM_QUILT_EGG'] === '', 'eggs saved');
+    check($refuses(['paper' => [$eggs['Paper A']], 'forge' => [$eggs['Paper A']]]), 'one egg for two kinds of software refused');
+    check($refuses(['paper' => [$eggs['Rust']]]) && $refuses(['paper' => ["x\nAPP_KEY=y"]]), 'other values refused');
+    $eggsBefore = config('minecraft-manager.eggs');
+    config(['minecraft-manager.eggs' => ['paper' => [$eggs['Paper B'], 'deleted-egg'], 'forge' => []]]);
+    check($settings->getSettingsFormData()['eggs'] === ['paper' => [$eggs['Paper B']], 'forge' => []], 'form shows the current eggs');
+    config(['minecraft-manager.eggs' => $eggsBefore]);
+    App\Helpers\ProcessEnv::capture(['MM_PAPER_EGGS' => 'x']);
+    $before = $stored()['MM_PAPER_EGGS'];
+    $choose(['paper' => [$eggs['Paper B']], 'forge' => []]);
+    check($stored()['MM_PAPER_EGGS'] === $before && $stored()['MM_FORGE_EGG'] === '', 'a fixed value stays, the others can be changed');
+    App\Helpers\ProcessEnv::capture([]);
+    DB::table('eggs')->whereIn('uuid', $eggs)->delete();
     $envBefore === null ? unlink($envFile) : file_put_contents($envFile, $envBefore);
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {

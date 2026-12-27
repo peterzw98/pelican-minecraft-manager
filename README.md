@@ -23,7 +23,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Mi
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.10** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.11** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 

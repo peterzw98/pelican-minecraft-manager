@@ -95,7 +95,7 @@ final class Operations
 
     private static function resolve(string $id, ?string $pin, string $game, string $loader): array
     {
-        return app(CurseForge::owns($id) ? CurseForge::class : Modrinth::class)->resolve($id, $pin, $game, $loader);
+        return app(Plan::source($id))->resolve($id, $pin, $game, $loader);
     }
 
     /** Finds a release of every managed plugin or mod for another Minecraft version. */

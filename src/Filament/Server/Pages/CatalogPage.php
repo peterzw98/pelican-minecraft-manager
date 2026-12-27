@@ -14,7 +14,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use MinecraftManager\{CurseForge, LoaderProfiles, Modrinth};
+use MinecraftManager\{CurseForge, Hangar, LoaderProfiles, Modrinth};
 use Throwable;
 
 abstract class CatalogPage extends ManagerPage implements HasTable
@@ -41,9 +41,14 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     /** @return array<string, Tab> */
     public function getTabs(): array
     {
+        $more = [
+            ...($this->projectType() === 'plugin' ? ['hangar' => Tab::make('Hangar')] : []),
+            ...(CurseForge::available() ? ['curseforge' => Tab::make('CurseForge')] : []),
+        ];
+
         return [
-            ...(CurseForge::available() ? ['all' => Tab::make('Modrinth'), 'curseforge' => Tab::make('CurseForge')]
-                : ['all' => Tab::make(trans('minecraft-manager::strings.tabs.all'))]),
+            'all' => Tab::make($more ? 'Modrinth' : trans('minecraft-manager::strings.tabs.all')),
+            ...$more,
             'installed' => Tab::make(trans('minecraft-manager::strings.tabs.installed')),
         ];
     }
@@ -105,6 +110,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
             ->recordUrl(fn (array $record) => $record['url'] ?? match (true) {
                 !$record['id'] => null,
                 CurseForge::owns($record['id']) => 'https://www.curseforge.com/projects/'.substr($record['id'], 3),
+                Hangar::owns($record['id']) => null,
                 default => 'https://modrinth.com/project/'.$record['id'],
             }, true)
             ->emptyStateIcon(TablerIcon::Packages)
@@ -139,7 +145,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
         $result = ['items' => [], 'total' => 0];
         if ($game !== null) {
             try {
-                $result = app($this->activeTab === 'curseforge' ? CurseForge::class : Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
+                $result = app(['curseforge' => CurseForge::class, 'hangar' => Hangar::class][$this->activeTab] ?? Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
                     LoaderProfiles::catalog($server), $this->projectType(), $page, self::PER_PAGE);
             } catch (Throwable) {
                 $this->unreachable = true;

@@ -326,6 +326,9 @@ abstract class ManagerPage extends Page
                 $lines[] = trans('minecraft-manager::strings.changes.add', ['name' => $new['title'], 'version' => $new['number']]);
                 $lines[] = trans('minecraft-manager::strings.changes.files', ['count' => count($new['files']), 'size' => round(array_sum(array_column($new['files'], 'size')) / 1000000)]);
                 $lines[] = trans('minecraft-manager::strings.changes.settings');
+                if (isset($new['client'])) {
+                    $lines[] = trans('minecraft-manager::strings.changes.client_pack', ['count' => $new['client']]);
+                }
             }
             if ($gone = count(array_diff_key($old['files'] ?? [], $new['files'] ?? []))) {
                 $lines[] = trans('minecraft-manager::strings.changes.files_removed', ['count' => $gone]);

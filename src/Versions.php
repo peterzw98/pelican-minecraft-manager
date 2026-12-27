@@ -47,8 +47,7 @@ final class Versions
         $oldest = $kind === 'purpur' ? '1.17' : self::OLDEST;
 
         return self::sort(array_filter($games, fn ($game) => LoaderProfiles::valid($game) && version_compare($game, $oldest, '>=')
-            // The Forge egg only knows the start files of 1.x versions.
-            && ($kind !== 'forge' || version_compare($game, '2', '<')) && isset(self::releases()[$game])));
+            && isset(self::releases()[$game])));
     }
 
     /** @return string[] Builds or loader versions. Empty if the software has none to choose from. */
@@ -78,6 +77,13 @@ final class Versions
         if (LoaderProfiles::KINDS[$kind]['build'] && !in_array($build, self::builds($kind, $game), true)) {
             throw new Problem('software_build', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'build' => $build, 'game' => $game]);
         }
+    }
+
+    /** The Quilt egg always installs this loader. */
+    public static function quiltLoader(): string
+    {
+        return self::sort(array_filter(array_column(self::get('https://meta.quiltmc.org/v3/versions/loader'), 'version'),
+            fn ($version) => preg_match('/\A\d[\d.]*\z/', $version)))[0];
     }
 
     /** Java version Mojang ships with this Minecraft version. */

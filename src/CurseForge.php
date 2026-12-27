@@ -30,14 +30,14 @@ final class CurseForge
         return str_starts_with((string) $id, 'cf-');
     }
 
-    private function get(string $path, array $params = []): array
+    private function get(string $path, array $params = [], ?array $body = null): array
     {
         if (!self::available()) {
             throw new Problem('curseforge_off');
         }
         $key = self::key();
         $data = Modrinth::fetch('curseforge', ($key !== '' ? 'https://api.curseforge.com/v1/' : 'https://api.curse.tools/v1/').$path,
-            $params, $key !== '' ? ['x-api-key' => $key] : []);
+            $params, $key !== '' ? ['x-api-key' => $key] : [], $body);
         if (!is_array($data['data'] ?? null)) {
             throw new RuntimeException('Invalid catalog');
         }
@@ -118,16 +118,77 @@ final class CurseForge
         return $project;
     }
 
-    /** Releases of a modpack that come with a server pack. Older files do not name their loader, which the manifest does later. */
+    /** Releases of a modpack with their server pack, if there is one. Older files do not name their loader, which the manifest does later. */
     public function packs(string $id, string $kind): array
     {
         $files = $this->get('mods/'.self::number($id).'/files', ['pageSize' => 50])['data'];
-        $files = array_filter($files, fn ($file) => is_int($file['serverPackFileId'] ?? null) && $file['serverPackFileId'] > 0);
-        if (!$files) {
-            throw new Problem('no_server_pack');
+
+        return array_map(fn ($file) => ['server' => ($file['serverPackFileId'] ?? 0) > 0 ? 'cf-'.$file['serverPackFileId'] : null] + self::describe($file, $id, $kind), array_values($files));
+    }
+
+    /**
+     * Mods of a client pack that belong on a server. Modrinth knows for many of them that they only work in the client,
+     * and may offer the identical file if the author forbids downloads outside of CurseForge.
+     *
+     * @param  array  $list  "files" of the client pack
+     * @return array{files: array<string, array>, projects: string[], skipped: int}
+     */
+    public function mods(array $list): array
+    {
+        $list = array_filter($list, fn ($file) => is_int($file['fileID'] ?? null) && is_int($file['projectID'] ?? null) && ($file['required'] ?? true) !== false);
+        $files = $projects = [];
+        foreach (array_chunk($list, 200) as $part) {
+            $files += array_column($this->get('mods/files', body: ['fileIds' => array_column($part, 'fileID')])['data'], null, 'id');
+            $projects += array_column($this->get('mods', body: ['modIds' => array_column($part, 'projectID')])['data'], null, 'id');
+        }
+        $mods = $known = $sides = [];
+        foreach ($list as ['fileID' => $id, 'projectID' => $project]) {
+            if (!isset($files[$id], $projects[$project])) {
+                throw new Problem('pack_gone');
+            }
+            if ($projects[$project]['classId'] === self::CLASSES['mod']) {
+                $mods[$project] = ['title' => $projects[$project]['name'], 'client' => self::clientOnly($files[$id]),
+                    'allowed' => ($projects[$project]['allowModDistribution'] ?? null) !== false] + self::describe($files[$id], "cf-$project", null)['files'][0];
+            }
+        }
+        foreach (array_chunk($mods, 200) as $part) {
+            $known += app(Modrinth::class)->get('version_files', [], ['algorithm' => 'sha1', 'hashes' => array_column(array_column($part, 'hashes'), 'sha1')]);
+        }
+        foreach (array_chunk(array_unique(array_column($known, 'project_id')), 200) as $part) {
+            $sides += array_column(app(Modrinth::class)->get('projects', ['ids' => json_encode($part)]), 'server_side', 'id');
+        }
+        $result = $forbidden = [];
+        $skipped = 0;
+        foreach ($mods as $project => $mod) {
+            $hash = $mod['hashes']['sha1'];
+            $twin = $known[$hash] ?? null;
+            if ($mod['client'] || ($sides[$twin['project_id'] ?? ''] ?? null) === 'unsupported') {
+                $skipped++;
+                continue;
+            }
+            $url = $mod['allowed'] ? $mod['url'] : null;
+            foreach ($url === null ? $twin['files'] ?? [] : [] as $file) {
+                if (($file['hashes']['sha1'] ?? null) === $hash && preg_match('~\Ahttps://cdn\.modrinth\.com/data/[A-Za-z0-9]{8}/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\z~', $file['url'] ?? '')) {
+                    $url = $file['url'];
+                }
+            }
+            if ($url === null) {
+                $forbidden[] = $mod['title'];
+                continue;
+            }
+            $path = 'mods/'.$mod['filename'];
+            if (!preg_match('~\Amods/[^/]+\.jar\z~i', $path) || !LoaderPack::wanted($path) || isset($result[$path])
+                || (!str_starts_with($url, 'https://cdn.modrinth.com/') && !preg_match(self::address('jar'), $url))
+                || !is_int($mod['size']) || $mod['size'] < 1 || $mod['size'] > Plan::MAX_FILE || !preg_match('/\A[a-f0-9]{40}\z/', $hash)) {
+                throw new Problem('file_unusable', ['file' => $mod['filename']]);
+            }
+            $result[$path] = ['url' => $url, 'size' => $mod['size'], 'hash' => $hash];
+        }
+        if ($forbidden) {
+            throw new Problem('pack_forbidden', ['names' => implode(', ', array_slice($forbidden, 0, 10)).(count($forbidden) > 10 ? ' …' : '')]);
         }
 
-        return array_map(fn ($file) => ['server' => 'cf-'.$file['serverPackFileId']] + self::describe($file, $id, $kind), array_values($files));
+        return ['files' => $result, 'projects' => array_map(fn ($project) => "cf-$project", array_keys($mods)), 'skipped' => $skipped];
     }
 
     public function file(string $id, string $file): array

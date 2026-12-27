@@ -128,7 +128,8 @@ foreach (['fabric' => 'fabric-loader', 'forge' => 'forge', 'neoforge' => 'neofor
     $bad['files'][0]['downloads'] = ['https://other.invalid/demo.jar'];
     rejects(fn () => LoaderPack::manifest($bad, $entries, $kind), "$kind untrusted source");
 }
-rejects(fn () => LoaderPack::manifest($index, $entries, 'quilt'), 'no packs for quilt');
+rejects(fn () => LoaderPack::manifest($index, $entries, 'quilt'), 'quilt refuses packs for other loaders');
+check(LoaderPack::manifest(['dependencies'=>['minecraft'=>'1.20.1', 'quilt-loader'=>'0.30.0']] + $index, $entries, 'quilt')['build'] === '0.30.0', 'quilt pack');
 $index = ['minecraft'=>['version'=>'1.21.1', 'modLoaders'=>[['id'=>'neoforge-21.1.268', 'primary'=>true]]]];
 $entries = ['mods/a.jar'=>5, 'config/a.toml'=>7, 'start.sh'=>9, 'world/level.dat'=>9, 'libraries/x.jar'=>9];
 $read = LoaderPack::serverPack($index, $entries, 'neoforge');
@@ -235,3 +236,27 @@ foreach (['world', 'My World 2', 'a.b'] as $name) {
 foreach (['', '../x', 'a/b', '.hidden', 'plugins', 'Mods', 'a.', "a\nb", 'wält', str_repeat('a', 61)] as $name) {
     check(!MinecraftManager\Worlds::validName($name), 'world name refused');
 }
+$archive = function (array $names, int $mode = 0100644, string $comment = ''): string {
+    $path = tempnam(sys_get_temp_dir(), 'mm-zip-');
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::OVERWRITE);
+    foreach ($names as $name) {
+        $zip->addFromString($name, 'x');
+        $zip->setExternalAttributesName($name, ZipArchive::OPSYS_UNIX, $mode << 16);
+    }
+    $zip->setArchiveComment($comment);
+    $zip->close();
+    $data = file_get_contents($path);
+    unlink($path);
+
+    return $data;
+};
+$safe = fn (string $data) => MinecraftManager\Worlds::safe($data, strlen($data));
+check($safe($archive(['w/level.dat', 'w/a..b/c.mca'])) && $safe($archive(['level.dat'], comment: 'Welt')), 'ordinary world archive');
+foreach (['../server.properties', 'w/../../x', '/etc/x', '..', 'w\\..\\x'] as $name) {
+    check(!$safe($archive(['level.dat', $name])), "archive entry $name");
+}
+check(!$safe($archive(['link'], 0120777)), 'symbolic link in archive');
+$good = $archive(['level.dat']);
+check(!$safe($good.'x') && !$safe('x'.$good) && !$safe(substr($good, 0, -1)) && !$safe(''), 'damaged or padded archive');
+check(MinecraftManager\Download::algorithm(str_repeat('a', 64)) === 'sha256' && Plan::validId('hg-31') && !Plan::validId('hg-0'), 'Hangar ids and checksums');

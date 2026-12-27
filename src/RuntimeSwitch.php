@@ -142,9 +142,19 @@ final class RuntimeSwitch
         if ($server->status === ServerState::Installing) {
             return false;
         }
-        $files = array_column(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/'), 'mime', 'name');
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $files = array_column($fs->getDirectory('/'), 'mime', 'name');
         $jar = $runtime['environment']['SERVER_JARFILE'] ?? 'server.jar';
         $modern = version_compare($runtime['game'] ?? '99', '1.17', '>=');
+        if ($runtime['kind'] === 'forge' && $server->status === null && isset($files['libraries']) && version_compare($runtime['game'] ?? '0', '2', '>=')) {
+            // The install script of the egg provides the start file only for 1.x versions, and an old one would start the old version.
+            $start = $fs->getContent("/libraries/net/minecraftforge/forge/{$runtime['game']}-{$runtime['build']}/unix_args.txt", 262144);
+            if (isset($files['unix_args.txt'])) {
+                $fs->deleteFiles('/', ['unix_args.txt'])->throw();
+            }
+            $fs->putContent('/unix_args.txt', $start)->throw();
+            $files['unix_args.txt'] = 'text/plain';
+        }
         $expected = match (true) {
             $runtime['kind'] === 'neoforge', $runtime['kind'] === 'forge' && $modern => ['unix_args.txt', 'libraries'],
             default => [$jar],

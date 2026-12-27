@@ -11,25 +11,25 @@ final class Modrinth
 {
     public const AGENT = 'Pelican-MinecraftManager/0.9.1';
 
-    public function get(string $path, array $params): array
+    public function get(string $path, array $params, ?array $body = null): array
     {
-        return self::fetch('modrinth', 'https://api.modrinth.com/v2/'.$path, $params);
+        return self::fetch('modrinth', 'https://api.modrinth.com/v2/'.$path, $params, body: $body);
     }
 
     /** Request to a catalog with a short cache and limits per provider. Headers may hold a key, so they never reach the cache. */
-    public static function fetch(string $provider, string $url, array $params, array $headers = []): array
+    public static function fetch(string $provider, string $url, array $params, array $headers = [], ?array $body = null): array
     {
-        $key = 'mm:v3:'.hash('sha256', serialize([$url, $params]));
+        $key = 'mm:v3:'.hash('sha256', serialize([$url, $params, $body]));
 
-        return Cache::remember($key, 300, function () use ($provider, $url, $params, $headers) {
+        return Cache::remember($key, 300, function () use ($provider, $url, $params, $headers, $body) {
             if (Cache::has("mm:cooldown:$provider") || !RateLimiter::attempt("mm:provider:$provider", 180, fn () => true)
                 || !RateLimiter::attempt("mm:provider:$provider:".auth()->id(), 60, fn () => true)) {
                 throw new RuntimeException('Request limit');
             }
 
-            $response = Http::withUserAgent(self::AGENT)->withHeaders($headers)
-                ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout(8)
-                ->get($url, $params);
+            $request = Http::withUserAgent(self::AGENT)->withHeaders($headers)
+                ->acceptJson()->withoutRedirecting()->connectTimeout(2)->timeout($body === null ? 8 : 20);
+            $response = $body === null ? $request->get($url, $params) : $request->post($url, $body);
 
             if ($response->status() === 429) {
                 $retry = $response->header('Retry-After');

@@ -12,7 +12,7 @@ final class Download
 
     public static function algorithm(string $hash): string
     {
-        return strlen($hash) === 40 ? 'sha1' : 'sha512';
+        return [40 => 'sha1', 64 => 'sha256'][strlen($hash)] ?? 'sha512';
     }
 
     /** CurseForge hands out addresses that lead to its file server, which is the only redirect followed. */

@@ -12,8 +12,7 @@ final class LoaderProfiles
         'purpur' => ['name' => 'Purpur', 'game' => 'MINECRAFT_VERSION', 'build' => 'BUILD_NUMBER', 'folder' => 'plugins', 'catalog' => 'paper'],
         'vanilla' => ['name' => 'Vanilla', 'game' => 'VANILLA_VERSION', 'build' => null, 'folder' => null, 'catalog' => null],
         'fabric' => ['name' => 'Fabric', 'game' => 'MC_VERSION', 'build' => 'LOADER_VERSION', 'folder' => 'mods', 'catalog' => 'fabric', 'pack' => 'fabric-loader'],
-        // The Quilt egg always installs the newest loader, so the exact loader of a modpack cannot be selected.
-        'quilt' => ['name' => 'Quilt', 'game' => 'MC_VERSION', 'build' => null, 'folder' => 'mods', 'catalog' => 'quilt'],
+        'quilt' => ['name' => 'Quilt', 'game' => 'MC_VERSION', 'build' => null, 'folder' => 'mods', 'catalog' => 'quilt', 'pack' => 'quilt-loader'],
         'forge' => ['name' => 'Forge', 'game' => 'MC_VERSION', 'build' => 'FORGE_VERSION', 'folder' => 'mods', 'catalog' => 'forge', 'pack' => 'forge'],
         'neoforge' => ['name' => 'NeoForge', 'game' => 'MC_VERSION', 'build' => 'NEOFORGE_VERSION', 'folder' => 'mods', 'catalog' => 'neoforge', 'pack' => 'neoforge'],
     ];

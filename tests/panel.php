@@ -161,6 +161,30 @@ try {
     check(str_contains($page->html(), 'demo.jar') && str_contains($page->html(), 'Manuell hinzugefügt'), 'unmanaged file listed');
     check(!$offers($page, 'remove') && !$offers($page, 'install'), 'unmanaged file not editable');
 
+    $build = fn (int $id, array $more = []) => $more + ['id'=>$id, 'projectId'=>31, 'name'=>"1.$id", 'visibility'=>'public', 'channel'=>['name'=>'Release'],
+        'platformDependencies'=>['PAPER'=>['1.21.4']], 'pluginDependencies'=>['PAPER'=>[['projectId'=>12, 'required'=>true], ['projectId'=>null, 'required'=>false]]],
+        'downloads'=>['PAPER'=>['fileInfo'=>['name'=>'Via.jar', 'sizeBytes'=>9, 'sha256Hash'=>str_repeat('a', 64)], 'externalUrl'=>null,
+            'downloadUrl'=>'https://hangarcdn.papermc.io/plugins/Via/Via/versions/1/PAPER/Via.jar']]];
+    $project = ['id'=>31, 'name'=>'Via', 'namespace'=>['owner'=>'Via', 'slug'=>'Via'], 'visibility'=>'public', 'avatarUrl'=>'https://example.com/a.png'];
+    $external = ['fileInfo'=>null, 'externalUrl'=>'https://example.com/a.jar', 'downloadUrl'=>null];
+    Http::fake([
+        'https://hangar.papermc.io/api/v1/projects?*' => Http::response(['pagination'=>['count'=>1], 'result'=>[$project, ['visibility'=>'hidden', 'id'=>32] + $project]]),
+        'https://hangar.papermc.io/api/v1/projects/31' => Http::response($project),
+        'https://hangar.papermc.io/api/v1/projects/Via/versions*' => Http::response(['result'=>[$build(9, ['channel'=>['name'=>'Snapshot']]), $build(8, ['platformDependencies'=>['PAPER'=>['1.8']]]), $build(7)]]),
+        'https://hangar.papermc.io/api/v1/projects/33' => Http::response(['id'=>33, 'namespace'=>['owner'=>'Via', 'slug'=>'Ext']] + $project),
+        'https://hangar.papermc.io/api/v1/projects/Ext/versions*' => Http::response(['result'=>[$build(6, ['projectId'=>33, 'downloads'=>['PAPER'=>$external]])]]),
+    ]);
+    $page = Livewire::test(Plugins::class)->set('activeTab', 'hangar');
+    check(str_contains($page->html(), 'https://hangar.papermc.io/Via/Via') && !str_contains($page->html(), 'example.com') && $offers($page, 'install'), 'Hangar catalog');
+    $found = (new MinecraftManager\Hangar)->resolve('hg-31', null, '1.21.4');
+    check($found['version'] === 'hg-7' && $found['hash'] === str_repeat('a', 64) && $found['requires'] === ['hg-12'=>null] && $found['title'] === 'Via', 'Hangar release');
+    try {
+        (new MinecraftManager\Hangar)->resolve('hg-33', null, '1.21.4');
+        check(false, 'external Hangar file');
+    } catch (DomainException $e) {
+        check(str_contains($e->getMessage(), 'fremde Seite'), 'external Hangar file refused');
+    }
+
     // The plan holds download URLs and hashes, so the browser must not be able to replace it.
     try {
         Livewire::test(Plugins::class)->set('proposal', 'other');

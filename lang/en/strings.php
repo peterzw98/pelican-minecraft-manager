@@ -78,6 +78,7 @@ return [
     ],
 
     'changes' => [
+        'client_pack' => 'The author does not offer a usable server pack, so the pack for players is used. :count client-only mods are left out. If the server does not start, it contains more of them.',
         'add' => 'Install :name :version',
         'update' => ':name :old → :new',
         'enable' => 'Enable :name',
@@ -167,7 +168,7 @@ return [
         'confirm' => 'Enter :name to confirm',
         'delete_info' => 'The world is deleted together with its Nether and End. A backup is always created first. If it is the active world, the server creates a new one on the next start.',
         'archive' => 'Archive',
-        'import_info' => 'First upload the world as zip or tar.gz to the main folder of the server under Files. The archive stays there.',
+        'import_info' => 'First upload the world as zip to the main folder of the server under Files. The archive stays there.',
         'no_archive' => 'There is no archive in the main folder',
     ],
     'players' => [

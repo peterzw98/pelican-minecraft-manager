@@ -71,7 +71,7 @@ final class Worlds
     public static function archives(array $listing): array
     {
         return array_column(array_filter($listing, fn ($entry) => ($entry['file'] ?? false) && !($entry['symlink'] ?? true)
-            && preg_match('/\.(?:zip|tar\.gz|tgz)\z/i', $entry['name'])), 'size', 'name');
+            && preg_match('/\.zip\z/i', $entry['name'])), 'size', 'name');
     }
 
     public static function validName(string $name): bool
@@ -96,6 +96,9 @@ final class Worlds
         $folders = array_values(array_intersect(array_map(fn ($part) => $name.$part, self::DIMENSIONS), $root));
         if ($do === 'import') {
             $size = self::archives($listing)[$name] ?? throw new Problem('world_missing');
+            if ($size > Plan::MAX_TOTAL) {
+                throw new Problem('world_large');
+            }
             Operations::checkSpace($server, $size);
         } elseif (!in_array($name, array_column(self::list($server), 'folder'), true)) {
             throw new Problem('world_missing');
@@ -127,16 +130,73 @@ final class Worlds
             'activate' => self::activate($fs, $world['name']),
             'delete' => $fs->deleteFiles('/', $world['folders'])->throw(),
             'rename' => $fs->renameFiles('/', array_map(fn ($folder) => ['from' => $folder, 'to' => $renamed($folder)], $world['folders']))->throw(),
-            'import' => self::import($fs, $world, $game),
+            'import' => self::import($fs, $server, $world, $game),
         };
         if ($world['do'] === 'rename' && $world['active'] === $world['name']) {
             self::activate($fs, $world['to']);
         }
     }
 
-    /** Everything is unpacked into an empty folder first, so an archive can never replace existing files. */
-    private static function import(DaemonFileRepository $fs, array $world, ?string $game): void
+    /**
+     * Wings follows "../" and symbolic links while unpacking, so such an archive could replace any file of the server.
+     * Only plain zip files are accepted, because their list of contents can be checked beforehand. Everything unusual is refused.
+     *
+     * @param  string  $tail  End of the archive with the complete list
+     */
+    public static function safe(string $tail, int $size): bool
     {
+        $end = strrpos($tail, "PK\x05\x06");
+        if ($end === false || strlen($tail) < $end + 22) {
+            return false;
+        }
+        ['disk' => $disk, 'count' => $count, 'length' => $length, 'start' => $start, 'comment' => $comment] = unpack('Vdisk/x2/vcount/Vlength/Vstart/vcomment', $tail, $end + 4);
+        $at = $end - $length;
+        if ($disk !== 0 || $at < 0 || $end + 22 + $comment !== strlen($tail) || $start + $length !== $size - strlen($tail) + $end
+            || substr($tail, max(0, $end - 20), 4) === "PK\x06\x07") {
+            return false;
+        }
+        for ($i = 0; $i < $count; $i++) {
+            if ($at + 46 > $end || substr($tail, $at, 4) !== "PK\x01\x02") {
+                return false;
+            }
+            $entry = unpack('vname/vextra/vcomment/x4/Vmode', $tail, $at + 28);
+            $name = substr($tail, $at + 46, $entry['name']);
+            if (!in_array($entry['mode'] >> 28, [0, 4, 8], true) || preg_match('~\A/|[\\\\\x00]|(?:\A|/)\.\.(?:/|\z)~', $name)) {
+                return false;
+            }
+            $at += 46 + $entry['name'] + $entry['extra'] + $entry['comment'];
+        }
+
+        return $count > 0 && $at === $end;
+    }
+
+    /** Reads the archive once through the panel and keeps only its end. */
+    private static function inspect(DaemonFileRepository $fs, Server $server, string $name): bool
+    {
+        $response = $fs->getHttpClient()->timeout(45)->withOptions(['stream' => true])
+            ->get("/api/servers/{$server->uuid}/files/contents", ['file' => '/'.$name])->throw();
+        $body = $response->toPsrResponse()->getBody();
+        $head = $tail = '';
+        $size = 0;
+        while (!$body->eof()) {
+            $piece = $body->read(1048576);
+            $size += strlen($piece);
+            $head = strlen($head) < 4 ? substr($head.$piece, 0, 4) : $head;
+            $tail .= $piece;
+            if (strlen($tail) > 16777216) {
+                $tail = substr($tail, -8388608);
+            }
+        }
+
+        return $head === "PK\x03\x04" && self::safe($tail, $size);
+    }
+
+    /** Everything is unpacked into an empty folder first and only moved if it is a world. */
+    private static function import(DaemonFileRepository $fs, Server $server, array $world, ?string $game): void
+    {
+        if (!self::inspect($fs, $server, $world['name'])) {
+            throw new Problem('world_unsafe');
+        }
         $temporary = $world['temporary'];
         $fs->createDirectory($temporary, '/')->throw();
         try {

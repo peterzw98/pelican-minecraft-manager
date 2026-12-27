@@ -78,6 +78,7 @@ return [
     ],
 
     'changes' => [
+        'client_pack' => 'Der Autor bietet kein nutzbares Serverpaket an, deshalb wird das Pack für Spieler verwendet. :count Mods nur für Spieler entfallen. Startet der Server nicht, enthält es weitere solche Mods.',
         'add' => ':name :version installieren',
         'update' => ':name :old → :new',
         'enable' => ':name aktivieren',
@@ -167,7 +168,7 @@ return [
         'confirm' => 'Gib zur Bestätigung :name ein',
         'delete_info' => 'Die Welt wird mit Nether und Ende gelöscht. Vorher wird immer ein Backup erstellt. Ist es die aktive Welt, legt der Server beim nächsten Start eine neue an.',
         'archive' => 'Archiv',
-        'import_info' => 'Lade die Welt zuerst unter Dateien als zip oder tar.gz in den Hauptordner des Servers hoch. Das Archiv bleibt dort liegen.',
+        'import_info' => 'Lade die Welt zuerst unter Dateien als zip in den Hauptordner des Servers hoch. Das Archiv bleibt dort liegen.',
         'no_archive' => 'Im Hauptordner liegt kein Archiv',
     ],
     'players' => [

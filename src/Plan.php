@@ -10,7 +10,17 @@ final class Plan
 
     public static function validId(mixed $id): bool
     {
-        return is_string($id) && preg_match('/\A(?:[a-zA-Z0-9]{8}|cf-[1-9]\d{0,9})\z/', $id) === 1;
+        return is_string($id) && preg_match('/\A(?:[a-zA-Z0-9]{8}|(?:cf|hg)-[1-9]\d{0,9})\z/', $id) === 1;
+    }
+
+    /** @return class-string Catalog a project comes from */
+    public static function source(string|int $id): string
+    {
+        return match (true) {
+            CurseForge::owns($id) => CurseForge::class,
+            Hangar::owns($id) => Hangar::class,
+            default => Modrinth::class,
+        };
     }
 
     public static function artifact(array $v, string $game, string $loader = 'paper'): array
@@ -25,12 +35,16 @@ final class Plan
         $file = reset($files);
         $url = $file['url'] ?? '';
         // CurseForge publishes nothing stronger than SHA-1.
-        [$address, $hash] = CurseForge::owns($id)
-            ? [CurseForge::address('jar'), preg_match('/\A[a-f0-9]{40}\z/', $file['hashes']['sha1'] ?? '') ? $file['hashes']['sha1'] : null]
-            : ["~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.jar\z~D", preg_match('/\A[a-f0-9]{128}\z/', $file['hashes']['sha512'] ?? '') ? $file['hashes']['sha512'] : null];
+        [$address, $kind, $length] = match (self::source($id)) {
+            CurseForge::class => [CurseForge::address('jar'), 'sha1', 40],
+            Hangar::class => [Hangar::address(), 'sha256', 64],
+            default => ["~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.jar\z~D", 'sha512', 128],
+        };
+        $hash = $file['hashes'][$kind] ?? '';
         if (count($files) !== 1 || !is_string($url)
             || !preg_match($address, $url)
-            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE || $hash === null) {
+            || !is_int($file['size'] ?? null) || $file['size'] < 1 || $file['size'] > self::MAX_FILE
+            || !is_string($hash) || !preg_match("/\A[a-f0-9]{{$length}}\z/", $hash)) {
             throw new Problem('file_refused');
         }
         $requires = $conflicts = [];
@@ -81,7 +95,7 @@ final class Plan
                     throw new Problem('dependency_target');
                 }
                 if (!$first && $pin === null && ($twin = self::twin($file, $after)) !== null) {
-                    // The library is already there from the other catalog, and two copies would keep the server from starting.
+                    // The library is already there from another catalog, and two copies would keep the server from starting.
                     foreach ($after as $name => $entry) {
                         if (array_key_exists($key, $entry['requires'])) {
                             unset($after[$name]['requires'][$key]);
@@ -163,11 +177,11 @@ final class Plan
         return array_values(array_filter([$file['title'] ?? '', basename(rawurldecode($file['url'] ?? ''))]));
     }
 
-    /** Key of the same plugin or mod from the other catalog. */
+    /** Key of the same plugin or mod from another catalog. */
     private static function twin(array $file, array $entries): string|int|null
     {
         foreach ($entries as $key => $entry) {
-            if (CurseForge::owns($key) !== CurseForge::owns($file['id']) && Paper::duplicate(self::names($entry), self::names($file)) !== null) {
+            if (self::source($key) !== self::source($file['id']) && Paper::duplicate(self::names($entry), self::names($file)) !== null) {
                 return $key;
             }
         }

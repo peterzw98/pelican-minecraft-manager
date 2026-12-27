@@ -77,14 +77,8 @@ final class LoaderPack
         return ['game' => $needs['minecraft'], 'build' => $needs[$loader], 'files' => self::bounded($files + $layers['server-overrides/'] + $layers['overrides/'])];
     }
 
-    /**
-     * Server packs are plain archives of a server folder. The client pack tells which software they were made for.
-     *
-     * @param  array  $index  manifest.json of the client pack
-     * @param  array<string, int>  $entries  Sizes of the files inside the server pack
-     * @return array{game: string, build: string, files: array<string, array>}
-     */
-    public static function serverPack(array $index, array $entries, string $kind): array
+    /** @return array{game: string, build: string} Software a CurseForge pack was made for */
+    private static function software(array $index, string $kind): array
     {
         $game = $index['minecraft']['version'] ?? null;
         $loaders = array_filter((array) ($index['minecraft']['modLoaders'] ?? []), fn ($loader) => ($loader['primary'] ?? false) === true);
@@ -95,6 +89,44 @@ final class LoaderPack
         if (!preg_match('/\A([a-z]+)-(\d[\d.]*)\z/', $loader, $match) || $match[1] !== $kind || !isset(LoaderProfiles::KINDS[$kind]['pack'])) {
             throw new Problem('pack_software', ['needs' => "$loader, minecraft $game"]);
         }
+
+        return ['game' => $game, 'build' => $match[2]];
+    }
+
+    /**
+     * Mods and settings of a client pack whose author offers no usable server pack.
+     *
+     * @param  array  $index  manifest.json of the client pack
+     * @param  array<string, int>  $entries  Sizes of the files inside the client pack
+     */
+    private static function clientPack(array $index, array $entries, string $kind): array
+    {
+        $software = self::software($index, $kind);
+        $mods = app(CurseForge::class)->mods((array) ($index['files'] ?? []));
+        $prefix = (is_string($index['overrides'] ?? null) ? $index['overrides'] : 'overrides').'/';
+        $files = [];
+        foreach ($entries as $name => $size) {
+            if (str_starts_with($name, $prefix) && self::wanted($path = substr($name, strlen($prefix)))) {
+                if ($size > Plan::MAX_FILE) {
+                    throw new Problem('file_large', ['file' => basename($path)]);
+                }
+                $files[$path] = ['entry' => $name, 'size' => $size];
+            }
+        }
+
+        return $software + ['files' => self::bounded($mods['files'] + $files), 'projects' => $mods['projects'], 'client' => $mods['skipped']];
+    }
+
+    /**
+     * Server packs are plain archives of a server folder. The client pack tells which software they were made for.
+     *
+     * @param  array  $index  manifest.json of the client pack
+     * @param  array<string, int>  $entries  Sizes of the files inside the server pack
+     * @return array{game: string, build: string, files: array<string, array>}
+     */
+    public static function serverPack(array $index, array $entries, string $kind): array
+    {
+        ['game' => $game, 'build' => $build] = self::software($index, $kind);
         $entries = array_filter($entries, fn ($name) => !str_starts_with($name, '__MACOSX/'), ARRAY_FILTER_USE_KEY);
         // Some authors pack the server folder itself instead of its contents.
         $roots = array_unique(array_map(fn ($name) => strstr($name, '/', true), array_keys($entries)));
@@ -113,7 +145,7 @@ final class LoaderPack
             throw new Problem('pack_installer');
         }
 
-        return ['game' => $game, 'build' => $match[2], 'files' => self::bounded($files)];
+        return ['game' => $game, 'build' => $build, 'files' => self::bounded($files)];
     }
 
     private static function bounded(array $files): array
@@ -205,7 +237,15 @@ final class LoaderPack
             $loaderAfter = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kind, $pick) : self::fromModrinth($reference, $kind, $pick);
             ['game' => $game, 'build' => $build] = $loaderAfter;
             unset($loaderAfter['game'], $loaderAfter['build']);
+            if (!LoaderProfiles::KINDS[$kind]['build']) {
+                if (version_compare($build, Versions::quiltLoader(), '>')) {
+                    throw new Problem('pack_software', ['needs' => "$kind $build"]);
+                }
+                // An installed loader may be older than the pack needs, and only a new installation updates it.
+                $build = null;
+            }
             if ($game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
+                $build ??= '';
                 $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build);
                 $after = $game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind);
                 Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'], true);
@@ -244,13 +284,25 @@ final class LoaderPack
         $project = $catalog->project($id, 'modpack');
         $release = $pick($catalog->packs($id, $kind));
         $client = CurseForge::archive($release);
+        ['manifest' => $index, 'entries' => $entries] = Download::contents($client['url'], $client['size'], 'manifest.json');
+        $pack = ['id' => $id, 'version' => $release['id'], 'title' => $project['name'], 'number' => $release['version_number']];
+        if ($release['server'] === null) {
+            return $pack + ['archive' => $client] + self::clientPack($index, $entries, $kind);
+        }
         $archive = CurseForge::archive($catalog->file($id, $release['server']));
-        $index = Download::contents($client['url'], $client['size'], 'manifest.json')['manifest'];
-        $entries = Download::contents($archive['url'], $archive['size'], null)['entries'];
+        try {
+            $contents = self::serverPack($index, Download::contents($archive['url'], $archive['size'], null)['entries'], $kind);
+        } catch (Problem $e) {
+            if ($e->data()['key'] !== 'pack_installer') {
+                throw $e;
+            }
 
-        return ['id' => $id, 'version' => $release['id'], 'title' => $project['name'], 'number' => $release['version_number'], 'archive' => $archive,
+            return $pack + ['archive' => $client] + self::clientPack($index, $entries, $kind);
+        }
+
+        return $pack + ['archive' => $archive,
             'projects' => array_map(fn ($project) => "cf-$project", array_values(array_filter(array_column((array) ($index['files'] ?? []), 'projectID'), is_int(...))))]
-            + self::serverPack($index, $entries, $kind);
+            + $contents;
     }
 
     /** Names of the mods a pack brings along. */

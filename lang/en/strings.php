@@ -224,6 +224,13 @@ return [
             'other' => 'Other slots',
         ],
     ],
+    'config' => [
+        'curseforge_key' => 'CurseForge API key',
+        'curseforge_key_help' => 'Optional, from console.curseforge.com. Leave empty to remove it.',
+        'locked' => 'This value is set outside the panel or the .env file is read only. It cannot be changed here.',
+        'saved' => 'Key saved',
+        'failed' => 'The key could not be saved',
+    ],
     'permissions' => [
         'minecraft_title' => 'Minecraft',
         'minecraft_desc' => 'Permissions for the Minecraft Manager.',

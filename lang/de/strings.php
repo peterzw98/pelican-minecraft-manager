@@ -224,6 +224,13 @@ return [
             'other' => 'Weitere Plätze',
         ],
     ],
+    'config' => [
+        'curseforge_key' => 'CurseForge-API-Schlüssel',
+        'curseforge_key_help' => 'Optional, von console.curseforge.com. Leer lassen, um ihn zu entfernen.',
+        'locked' => 'Dieser Wert ist außerhalb des Panels festgelegt oder die Datei .env ist schreibgeschützt. Er lässt sich hier nicht ändern.',
+        'saved' => 'Schlüssel gespeichert',
+        'failed' => 'Schlüssel konnte nicht gespeichert werden',
+    ],
     'permissions' => [
         'minecraft_title' => 'Minecraft',
         'minecraft_desc' => 'Berechtigungen für den Minecraft Manager.',

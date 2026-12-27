@@ -480,6 +480,55 @@ try {
     } catch (Symfony\Component\HttpKernel\Exception\HttpException $exception) {
         check($exception->getStatusCode() === 403, 'foreign user refused');
     }
+    // Settings in the plugin list, against the real .env of this disposable container
+    $envFile = app()->environmentFilePath();
+    $envBefore = is_file($envFile) ? file_get_contents($envFile) : null;
+    file_put_contents($envFile, "KEEP_ME=\"a b\"\n");
+    $settings = new MinecraftManager\MinecraftManagerPlugin;
+    $stored = fn () => Dotenv\Dotenv::parse(file_get_contents($envFile));
+    $form = function () use ($settings) {
+        $page = new class extends \Livewire\Component implements \Filament\Schemas\Contracts\HasSchemas {
+            use \Filament\Schemas\Concerns\InteractsWithSchemas;
+            public ?array $data = [];
+        };
+
+        return \Filament\Schemas\Schema::make($page)->statePath('data')->components($settings->getSettingsForm());
+    };
+    $submit = function (string $value) use ($form, $settings) {
+        $schema = $form();
+        $schema->fill(['curseforge_key' => $value]);
+        $settings->saveSettings($schema->getState());
+    };
+    $submit(' $2a$10$abc/DEF.ghiJKL ');
+    check($stored() === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => '$2a$10$abc/DEF.ghiJKL'], 'key saved without spaces, other values kept');
+    try {
+        $submit("a\nAPP_KEY=x");
+        $refused = false;
+    } catch (Illuminate\Validation\ValidationException) {
+        $refused = true;
+    }
+    check($refused && $stored()['MM_CURSEFORGE_KEY'] === '$2a$10$abc/DEF.ghiJKL', 'malformed key refused');
+    $submit('');
+    check($stored() === ['KEEP_ME' => 'a b', 'MM_CURSEFORGE_KEY' => ''], 'key removed');
+    config(['minecraft-manager.curseforge.key' => 'from-config']);
+    check($settings->getSettingsFormData() === ['curseforge_key' => 'from-config'], 'form shows the current key');
+    App\Helpers\ProcessEnv::capture(['MM_CURSEFORGE_KEY' => 'x']);
+    check($settings->getSettingsForm()[0]->isDisabled(), 'locked if the container sets the key');
+    App\Helpers\ProcessEnv::capture([]);
+    config(['panel.env_read_only' => true]);
+    check($settings->getSettingsForm()[0]->isDisabled(), 'locked if .env is read only');
+    $shown = function () {
+        $mailbox = app(\Filament\Notifications\NotificationMailbox::class);
+        $mailbox->flush();
+
+        return collect($mailbox->tryPull())->last()['status'] ?? null;
+    };
+    check($shown() === 'success', 'a save is confirmed');
+    $settings->saveSettings(['curseforge_key' => '$2a$10$abc/DEF.ghiJKL']);
+    check($shown() === 'danger' && $stored()['MM_CURSEFORGE_KEY'] === '', 'a failed save is reported');
+    config(['panel.env_read_only' => false, 'minecraft-manager.curseforge.key' => '']);
+    check((new App\Models\Plugin)->forceFill(['namespace' => 'MinecraftManager', 'class' => 'MinecraftManagerPlugin'])->hasSettings(), 'panel offers the settings');
+    $envBefore === null ? unlink($envFile) : file_put_contents($envFile, $envBefore);
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n".$e->getFile().':'.$e->getLine()."\n".substr($e->getTraceAsString(), 0, 900)."\n");

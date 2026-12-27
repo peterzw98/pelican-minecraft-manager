@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.3** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.4** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -37,9 +37,11 @@ Nach einem Update des Plugins oder geänderten Variablen starten die Queue-Worke
 |---|---|
 | `MM_PAPER_EGGS` | UUIDs der Paper-Eggs |
 | `MM_PURPUR_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
-| `MM_CURSEFORGE_KEY` | Eigener API-Schlüssel für CurseForge, optional |
+| `MM_CURSEFORGE_KEY` | Eigener API-Schlüssel für CurseForge, optional. Geht auch im Panel, siehe unten. |
 | `MM_CURSEFORGE_MIRROR` | `true` erlaubt CurseForge ohne Schlüssel über einen öffentlichen Spiegel, Standard ist `false` |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
+
+Den CurseForge-Schlüssel kannst du auch im Adminbereich unter Plugins über das Zahnrad eintragen, sobald das Plugin installiert ist. Pelican speichert ihn in der `.env` des Panels. Ist er schon in der Umgebung des Containers gesetzt, gilt dieser Wert und das Feld ist gesperrt.
 
 Stehen die Variablen nur in der Datei `.env`, darf das Panel keinen Konfigurationscache verwenden (`php artisan config:cache` oder `optimize`). Laravel liest die Datei dann nicht mehr, und alle Seiten des Plugins verschwinden. `php artisan config:clear` behebt das. Das offizielle Docker-Image legt keinen solchen Cache an.
 

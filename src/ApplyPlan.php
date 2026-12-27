@@ -154,10 +154,22 @@ final class ApplyPlan implements ShouldQueue
             }
             $plan['loaderAfter'] = $pack;
         }
-        $plan['kept'] = isset($plan['world']) ? [] : (new Files($server))->check(Files::set($plan, 'before'), Files::set($plan, 'after'));
+        if (isset($plan['aside']) && RuntimeSwitch::leftovers($server) !== $plan['aside']['folders']) {
+            throw new Problem('outdated');
+        }
+        $plan['kept'] = match (true) {
+            isset($plan['world']) => [],
+            // Files in folders that are set aside cannot be in the way of the pack.
+            isset($plan['aside']) => (new Files($server))->check([], array_filter(Files::set($plan, 'after'),
+                fn ($path) => !in_array(explode('/', $path)[0], $plan['aside']['folders'], true), ARRAY_FILTER_USE_KEY)),
+            default => (new Files($server))->check(Files::set($plan, 'before'), Files::set($plan, 'after')),
+        };
         if (isset($plan['runtime'])) {
             $plan['started'] = true;
             $this->phase('installing', $plan);
+            if (isset($plan['aside'])) {
+                RuntimeSwitch::setAside($server, $plan['aside']);
+            }
             RuntimeSwitch::begin($server, $plan['runtime']);
         } else {
             $this->phase('writing', $plan);
@@ -218,10 +230,14 @@ final class ApplyPlan implements ShouldQueue
 
             return;
         }
-        if (!(new Files($server))->converge(Files::set($plan, 'before'), Files::set($plan, 'after'), $plan['kept'], $until)) {
+        // Files that were set aside come back with their folders and must not be downloaded again.
+        if (!(new Files($server))->converge(isset($plan['aside']) ? [] : Files::set($plan, 'before'), Files::set($plan, 'after'), $plan['kept'], $until)) {
             $this->later();
 
             return;
+        }
+        if (isset($plan['aside'])) {
+            RuntimeSwitch::takeBack($server, $plan['aside']);
         }
         if (isset($plan['started'])) {
             $plan['resumed'] = time();

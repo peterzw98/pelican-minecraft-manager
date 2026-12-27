@@ -4,6 +4,7 @@ return [
     'action' => 'Aktion nicht verfügbar.',
     'archive_files' => 'Das Archiv enthält zu viele Dateien.',
     'archive_invalid' => 'Das Archiv ist ungültig.',
+    'aside_return' => 'Der Ordner :folder ist nicht leer. Verschiebe seinen Inhalt und wiederhole den Versuch, dann kommt der alte Ordner aus :aside zurück.',
     'backup_slots' => 'Es ist kein Backup-Platz frei. Lösche ein altes Backup oder lass das Backup-Limit des Servers im Adminbereich erhöhen.',
     'backup_throttled' => 'Pelican erlaubt gerade kein weiteres Backup. Versuche es in einigen Minuten erneut.',
     'busy' => 'Auf diesem Server läuft noch eine andere Änderung.',

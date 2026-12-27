@@ -45,7 +45,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     {
         $more = [
             // Hangar only lists plugins for Paper.
-            ...(LoaderProfiles::catalog($this->server()) === 'paper' ? ['hangar' => Tab::make('Hangar')] : []),
+            ...($this->loader() === 'paper' ? ['hangar' => Tab::make('Hangar')] : []),
             ...(CurseForge::available() ? ['curseforge' => Tab::make('CurseForge')] : []),
         ];
 
@@ -132,9 +132,14 @@ abstract class CatalogPage extends ManagerPage implements HasTable
         return LoaderProfiles::game($this->server());
     }
 
+    /** @return string|string[] */
+    protected function loader(): string|array
+    {
+        return LoaderProfiles::catalog($this->server());
+    }
+
     private function entries(string $search, int $page): LengthAwarePaginator
     {
-        $server = $this->server();
         $this->unreachable = $this->throttled = false;
         if ($this->activeTab === 'installed') {
             $entries = array_filter($this->installed(), fn (array $entry) => $search === ''
@@ -150,7 +155,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
         if ($game !== null) {
             try {
                 $result = app(['curseforge' => CurseForge::class, 'hangar' => Hangar::class][$this->activeTab] ?? Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
-                    LoaderProfiles::catalog($server), $this->projectType(), $page, self::PER_PAGE);
+                    $this->loader(), $this->projectType(), $page, self::PER_PAGE);
             } catch (Throwable $e) {
                 $this->unreachable = true;
                 $this->throttled = $e instanceof Problem && $e->data()['key'] === 'throttled';

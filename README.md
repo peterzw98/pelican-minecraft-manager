@@ -7,7 +7,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Mi
 | Übersicht | ja | ja | ja | ja |
 | Plugins | ja | ja | nein | nein |
 | Mods | nein | nein | nein | ja |
-| Modpacks | nein | nein | nein | ja |
+| Modpacks | ja, mit Softwarewechsel | nein | ja, mit Softwarewechsel | ja |
 | Server-Software | ja | nur Anzeige | ja | ja |
 | Spieleinstellungen | ja | ja | ja | ja |
 | Spieler | ja | ja | ja | ja |
@@ -15,7 +15,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Mi
 - **Übersicht** zeigt Status, Adresse, Spieler, die letzten Konsolenmeldungen, Auslastung, Plugins oder Mods, Spieleinstellungen und Backups. Starten, Stoppen, Befehle und Backups gehen direkt von dort. Ein Klick in der Serverliste öffnet diese Seite. Jeder sieht nur, was seine Rechte erlauben.
 - **Menü:** Übersicht, Konsole, Spieler, Plugins oder Mods, Dateien und Backups stehen oben. Darunter folgen die Gruppen „Konfiguration“ und „Weitere“. Server anderer Spiele behalten das normale Menü.
 - **Plugins** und **Mods** durchsuchen Modrinth, bei Plugins auch Hangar und auf Wunsch CurseForge, und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
-- **Modpacks** installiert, aktualisiert und entfernt Packs von Modrinth und CurseForge. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
+- **Modpacks** installiert, aktualisiert und entfernt Packs von Modrinth und CurseForge. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert. Bei Paper, Purpur und Vanilla stellt das Pack den Server auf Fabric, Quilt, Forge oder NeoForge um. Angeboten werden nur Packs für Software, deren Egg ausgewählt ist.
 - **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
 - **Spieleinstellungen** ändert die gängigen Werte der `server.properties`. Welten lassen sich dort aktivieren, umbenennen, löschen und aus einem zip-Archiv einspielen.
 - **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar und die letzten Besuche laut Server-Log.
@@ -89,6 +89,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft. Die Übersicht brauc
 - Eine Welt zum Einspielen kommt zuerst unter „Dateien“ als zip in den Hauptordner des Servers. Das Plugin entpackt sie in einen leeren Ordner und übernimmt sie nur, wenn genau eine Welt darin liegt. Archive mit Pfaden oder Verknüpfungen, die aus dem Ordner herausführen, werden vorher abgelehnt.
 - Bietet der Autor eines CurseForge-Packs kein nutzbares Serverpaket an, verwendet das Plugin das Pack für Spieler und lässt die Mods weg, die als reine Spielermods bekannt sind. Der Dialog weist darauf hin. Bleibt eine unbekannte übrig, startet der Server unter Umständen nicht.
 - Köpfe der Spieler lädt das Panel mit deren UUID von Mojang.
+- Stellt ein Modpack einen Server mit Paper, Purpur oder Vanilla um, wandern Welten, Plugins und unbekannte Ordner in einen Ordner wie `old-paper-20261227-153000`. Der Server beginnt mit einer neuen Welt. Schlägt die Installation fehl, kommen die Ordner samt alter Software zurück. Für den Weg zurück zu Paper das Modpack entfernen, die neue Welt löschen, die Software wechseln und die Ordner im Dateimanager wieder in den Hauptordner verschieben.
 - Eine Welt lässt sich nur auf neuere Minecraft-Versionen übernehmen. Zwischen verschiedenen Softwarearten geht das nur bei Paper und Purpur.
 
 ## Grenzen

@@ -17,7 +17,7 @@ class Modpacks extends CatalogPage
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && LoaderProfiles::packs(Filament::getTenant());
+        return parent::canAccess() && LoaderProfiles::packs(Filament::getTenant()) !== [];
     }
 
     public static function getNavigationLabel(): string
@@ -28,6 +28,19 @@ class Modpacks extends CatalogPage
     public function getTitle(): string
     {
         return trans('minecraft-manager::strings.modpacks');
+    }
+
+    public function getSubheading(): ?string
+    {
+        $kind = LoaderProfiles::kind($this->server());
+
+        return parent::getSubheading() ?? (LoaderProfiles::packs($this->server()) === [$kind] ? null
+            : trans('minecraft-manager::strings.pack_switch', ['software' => LoaderProfiles::KINDS[$kind]['name']]));
+    }
+
+    protected function loader(): array
+    {
+        return LoaderProfiles::packs($this->server());
     }
 
     protected function projectType(): string

@@ -11,6 +11,9 @@ use RuntimeException;
 /** Changes the server software, its build or the Minecraft version through the install script of the egg. */
 final class RuntimeSwitch
 {
+    /** Folders with what a server had before a modpack changed its software. */
+    private const ASIDE = '/\Aold-[a-z]+-\d{8}-\d{6}\z/';
+
     public static function preview(Server $server, User $user, string $kind, string $game, string $build): array
     {
         $plan = Operations::basePlan($server, $user, 'software');
@@ -44,7 +47,8 @@ final class RuntimeSwitch
         return $newest;
     }
 
-    public static function runtime(Server $server, string $kind, string $game, string $build): array
+    /** @param  bool  $fresh  Old worlds, plugins and mods are set aside, so they do not have to fit the new software */
+    public static function runtime(Server $server, string $kind, string $game, string $build, bool $fresh = false): array
     {
         if (!isset(LoaderProfiles::KINDS[$kind])) {
             throw new Problem('software_unknown');
@@ -60,7 +64,7 @@ final class RuntimeSwitch
             throw new Problem('software_return', ['game' => $old]);
         }
         Versions::check($kind, $game, $build);
-        $world = self::world($server, LoaderProfiles::game($server));
+        $world = $fresh ? null : self::world($server, LoaderProfiles::game($server));
         $related = self::related($kind, $current);
         if ($world !== null && !$related) {
             throw new Problem('world_transfer', ['old' => LoaderProfiles::KINDS[$current]['name'], 'new' => LoaderProfiles::KINDS[$kind]['name']]);
@@ -68,7 +72,7 @@ final class RuntimeSwitch
         if ($world !== null && version_compare($game, $world, '<')) {
             throw new Problem('world_newer', ['world' => $world, 'game' => $game]);
         }
-        if (!$related) {
+        if (!$related && !$fresh) {
             self::requireEmpty($server);
         }
         $egg = LoaderProfiles::target($kind);
@@ -117,12 +121,73 @@ final class RuntimeSwitch
             if ($entry['name'] === 'server' && array_diff(array_column($fs->getDirectory('/server'), 'name'), Worlds::OTHER) === []) {
                 continue;
             }
-            if (!in_array($entry['name'], Worlds::OTHER, true)) {
+            if (!in_array($entry['name'], Worlds::OTHER, true) && !preg_match(self::ASIDE, $entry['name'])) {
                 throw new Problem('folder_unknown', ['folder' => $entry['name']]);
             }
             if (in_array($entry['name'], ['mods', 'plugins'], true) && $fs->getDirectory('/'.$entry['name'])) {
                 throw new Problem('folder_filled', ['folder' => $entry['name']]);
             }
+        }
+    }
+
+    /**
+     * What a pack for another kind of software cannot use: plugins, mods, worlds and every unknown folder, which may hold worlds too.
+     *
+     * @return string[]
+     */
+    public static function leftovers(Server $server): array
+    {
+        $folders = [];
+        foreach (app(DaemonFileRepository::class)->setServer($server)->getDirectory('/') as $entry) {
+            $name = $entry['name'];
+            if (!($entry['directory'] ?? false) || str_starts_with($name, '.') || preg_match(self::ASIDE, $name)
+                || (in_array($name, Worlds::OTHER, true) && !in_array($name, ['plugins', 'mods'], true))) {
+                continue;
+            }
+            if ($entry['symlink'] ?? false) {
+                throw new Problem('folder_unknown', ['folder' => $name]);
+            }
+            $folders[] = $name;
+        }
+        sort($folders);
+
+        return $folders;
+    }
+
+    /** @param  array{folder: string, folders: string[]}  $aside */
+    public static function setAside(Server $server, array $aside): void
+    {
+        if ($aside['folders']) {
+            $fs = app(DaemonFileRepository::class)->setServer($server);
+            $fs->createDirectory($aside['folder'], '/')->throw();
+            $fs->renameFiles('/', array_map(fn ($folder) => ['from' => $folder, 'to' => "$aside[folder]/$folder"], $aside['folders']))->throw();
+        }
+    }
+
+    /** Moves everything back. Continues where an earlier attempt stopped. */
+    public static function takeBack(Server $server, array $aside): void
+    {
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $root = array_column($fs->getDirectory('/'), 'name');
+        if (!in_array($aside['folder'], $root, true)) {
+            return;
+        }
+        $moved = array_values(array_intersect($aside['folders'], array_column($fs->getDirectory('/'.$aside['folder']), 'name')));
+        // The pack leaves an empty folder "mods" behind.
+        $new = array_values(array_intersect($moved, $root));
+        foreach ($new as $folder) {
+            if ($fs->getDirectory('/'.$folder)) {
+                throw new Problem('aside_return', ['folder' => $folder, 'aside' => $aside['folder']]);
+            }
+        }
+        if ($new) {
+            $fs->deleteFiles('/', $new)->throw();
+        }
+        if ($moved) {
+            $fs->renameFiles('/', array_map(fn ($folder) => ['from' => "$aside[folder]/$folder", 'to' => $folder], $moved))->throw();
+        }
+        if (!$fs->getDirectory('/'.$aside['folder'])) {
+            $fs->deleteFiles('/', [$aside['folder']])->throw();
         }
     }
 

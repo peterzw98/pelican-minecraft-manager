@@ -76,12 +76,17 @@ final class Modrinth
         return $file;
     }
 
-    /** @return array{items: array<string, array<string, mixed>>, total: int} */
-    public function search(string $query, ?string $game, string $loader, string $type, int $page = 1, int $limit = 20): array
+    /**
+     * @param  string|string[]  $loader  Several are possible for modpacks
+     * @return array{items: array<string, array<string, mixed>>, total: int}
+     */
+    public function search(string $query, ?string $game, string|array $loader, string $type, int $page = 1, int $limit = 20): array
     {
+        $labels = array_merge(...array_map(LoaderProfiles::labels(...), (array) $loader));
+        $loader = ((array) $loader)[0];
         $data = $this->get('search', [
             'query' => $query,
-            'facets' => json_encode([['project_type:'.$type], array_map(fn ($label) => "categories:$label", LoaderProfiles::labels($loader)), ...($game ? [['versions:'.$game]] : []), array_map(fn ($side) => "server_side:$side", self::sides($loader))]),
+            'facets' => json_encode([['project_type:'.$type], array_map(fn ($label) => "categories:$label", $labels), ...($game ? [['versions:'.$game]] : []), array_map(fn ($side) => "server_side:$side", self::sides($loader))]),
             'limit' => $limit,
             'offset' => (max(1, $page) - 1) * $limit,
         ]);

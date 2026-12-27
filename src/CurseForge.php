@@ -54,18 +54,27 @@ final class CurseForge
         return (int) substr($id, 3);
     }
 
-    /** @return array{items: array<string, array<string, mixed>>, total: int} */
-    public function search(string $query, ?string $game, string $loader, string $type, int $page = 1, int $limit = 20): array
+    /**
+     * @param  string|string[]  $loader  Several are possible for modpacks
+     * @return array{items: array<string, array<string, mixed>>, total: int}
+     */
+    public function search(string $query, ?string $game, string|array $loader, string $type, int $page = 1, int $limit = 20): array
     {
         // CurseForge refuses results beyond 10000.
+        $wanted = array_intersect_key(self::LOADERS, array_flip((array) $loader));
         $index = min(10000 - $limit, (max(1, $page) - 1) * $limit);
         $data = $this->get('mods/search', array_filter([
             'gameId' => 432, 'classId' => self::CLASSES[$type], 'searchFilter' => $query, 'gameVersion' => $game,
-            'modLoaderType' => self::LOADERS[$loader] ?? null, 'sortField' => 2, 'sortOrder' => 'desc', 'pageSize' => $limit, 'index' => $index,
+            'modLoaderType' => count($wanted) === 1 ? reset($wanted) : null, 'sortField' => 2, 'sortOrder' => 'desc', 'pageSize' => $limit, 'index' => $index,
         ], fn ($value) => $value !== null && $value !== ''));
         $items = [];
         foreach ($data['data'] as $mod) {
             $files = (array) ($mod['latestFiles'] ?? []);
+            // The search takes only one loader, so packs for software without an egg are left out here.
+            $loaders = array_filter(array_column((array) ($mod['latestFilesIndexes'] ?? []), 'modLoader'));
+            if (is_array($loader) && $loaders && !array_intersect($loaders, $wanted)) {
+                continue;
+            }
             if (!is_int($mod['id'] ?? null) || !is_string($mod['name'] ?? null)
                 || ($files && !array_filter($files, fn ($file) => !self::clientOnly($file)))) {
                 continue;
@@ -124,11 +133,11 @@ final class CurseForge
     }
 
     /** Releases of a modpack with their server pack, if there is one. Older files do not name their loader, which the manifest does later. */
-    public function packs(string $id, string $kind): array
+    public function packs(string $id, array $kinds): array
     {
         $files = $this->get('mods/'.self::number($id).'/files', ['pageSize' => 50])['data'];
 
-        return array_map(fn ($file) => ['server' => ($file['serverPackFileId'] ?? 0) > 0 ? 'cf-'.$file['serverPackFileId'] : null] + self::describe($file, $id, $kind), array_values($files));
+        return array_map(fn ($file) => ['server' => ($file['serverPackFileId'] ?? 0) > 0 ? 'cf-'.$file['serverPackFileId'] : null] + self::describe($file, $id, $kinds), array_values($files));
     }
 
     /**
@@ -233,8 +242,8 @@ final class CurseForge
         return in_array('Client', $tags, true) && !in_array('Server', $tags, true);
     }
 
-    /** @param ?string $loader Used if the file does not name a loader */
-    private static function describe(array $file, string $project, ?string $loader): array
+    /** @param string|string[]|null $loader Used if the file does not name a loader */
+    private static function describe(array $file, string $project, string|array|null $loader): array
     {
         $tags = array_filter((array) ($file['gameVersions'] ?? []), is_string(...));
         $loaders = array_values(array_intersect(array_map(strtolower(...), $tags), array_keys(self::LOADERS)));
@@ -250,7 +259,7 @@ final class CurseForge
             'id' => 'cf-'.($file['id'] ?? ''), 'project_id' => ($file['modId'] ?? null) === self::number($project) ? $project : null,
             'version_type' => ($file['releaseType'] ?? null) === 1 && ($file['isAvailable'] ?? null) === true && !self::clientOnly($file) ? 'release' : 'other',
             'version_number' => preg_replace('/\.(?:jar|zip)\z/i', '', (string) ($file['displayName'] ?? $name)),
-            'game_versions' => array_values($tags), 'loaders' => $loaders ?: array_filter([$loader]), 'dependencies' => array_values($dependencies),
+            'game_versions' => array_values($tags), 'loaders' => $loaders ?: (array) $loader, 'dependencies' => array_values($dependencies),
             'files' => [['primary' => true, 'filename' => $name, 'url' => $url, 'size' => $file['fileLength'] ?? null,
                 'hashes' => ['sha1' => strtolower((string) (array_column((array) ($file['hashes'] ?? []), 'value', 'algo')[1] ?? ''))]]],
         ];

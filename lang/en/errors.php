@@ -4,6 +4,7 @@ return [
     'action' => 'This action is not available.',
     'archive_files' => 'The archive contains too many files.',
     'archive_invalid' => 'The archive is invalid.',
+    'aside_return' => 'The folder :folder is not empty. Move its content away and try again, then the old folder comes back from :aside.',
     'backup_slots' => "No backup slot is free. Delete an old backup or have the server's backup limit raised in the admin area.",
     'backup_throttled' => 'Pelican does not allow another backup right now. Try again in a few minutes.',
     'busy' => 'Another change is still running on this server.',

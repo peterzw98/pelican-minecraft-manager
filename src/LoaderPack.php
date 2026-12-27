@@ -184,14 +184,27 @@ final class LoaderPack
         return $pack;
     }
 
+    /** Software the pack was made for. If the server cannot get it, reading the pack refuses it with an explanation. */
+    private static function kind(array $index, array $kinds): string
+    {
+        $loaders = array_map(fn ($loader) => explode('-', (string) ($loader['id'] ?? ''))[0], (array) ($index['minecraft']['modLoaders'] ?? []));
+        foreach ($kinds as $kind) {
+            if (isset($index['dependencies'][LoaderProfiles::KINDS[$kind]['pack']]) || in_array($kind, $loaders, true)) {
+                return $kind;
+            }
+        }
+
+        return $kinds[0];
+    }
+
     /** Newest release that fits the server. A server with a world never goes back to an older Minecraft version. */
-    private static function release(array $releases, string $id, string $kind, ?string $game, ?string $world): ?array
+    private static function release(array $releases, string $id, array $kinds, ?string $game, ?string $world): ?array
     {
         $fitting = [];
         foreach ($releases as $release) {
             $games = array_filter((array) ($release['game_versions'] ?? []), LoaderProfiles::valid(...));
             if (!Plan::validId($release['id'] ?? null) || ($release['project_id'] ?? null) !== $id || ($release['version_type'] ?? null) !== 'release'
-                || !in_array(LoaderProfiles::KINDS[$kind]['catalog'], $release['loaders'] ?? [], true) || !$games) {
+                || !array_intersect($kinds, $release['loaders'] ?? []) || !$games) {
                 continue;
             }
             if ($world === null || in_array($game, $games, true)) {
@@ -208,23 +221,29 @@ final class LoaderPack
     public static function preview(Server $server, User $user, string $reference, bool $remove = false): array
     {
         $plan = Operations::basePlan($server, $user, 'loader-pack');
-        $kind = LoaderProfiles::kind($server);
-        if (!LoaderProfiles::packs($server)) {
+        $kinds = LoaderProfiles::packs($server);
+        if (!$kinds) {
             throw new Problem('pack_kinds');
         }
+        $current = LoaderProfiles::kind($server);
+        // Another kind of software starts with a new world. What the server had is set aside.
+        $aside = $kinds === [$current] ? null : ['folder' => "old-$current-".now()->format('Ymd-His'), 'folders' => RuntimeSwitch::leftovers($server)];
         $before = $after = Operations::inventory($server->uuid);
         $loaderBefore = Operations::loaderPack($server->uuid);
         $loaderAfter = $runtime = null;
         if ($remove && !$loaderBefore) {
             throw new Problem('pack_none');
         }
+        if ($aside && ($remove || $loaderBefore)) {
+            throw new Problem('pack_version');
+        }
         if (!$remove) {
             if (!Plan::validId($reference) || ($loaderBefore && $loaderBefore['id'] !== $reference)) {
                 throw new Problem('pack_other');
             }
-            $world = RuntimeSwitch::world($server, $plan['game']);
-            $pick = function (array $releases) use ($reference, $kind, $plan, $world, $loaderBefore): array {
-                $release = self::release($releases, $reference, $kind, $plan['game'], $world);
+            $world = $aside ? null : RuntimeSwitch::world($server, $plan['game']);
+            $pick = function (array $releases) use ($reference, $kinds, $plan, $world, $loaderBefore): array {
+                $release = self::release($releases, $reference, $kinds, $plan['game'], $world);
                 if (!$release) {
                     throw new Problem($world === null ? 'pack_release' : 'pack_release_world', ['world' => $world]);
                 }
@@ -234,9 +253,9 @@ final class LoaderPack
 
                 return $release;
             };
-            $loaderAfter = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kind, $pick) : self::fromModrinth($reference, $kind, $pick);
-            ['game' => $game, 'build' => $build] = $loaderAfter;
-            unset($loaderAfter['game'], $loaderAfter['build']);
+            $loaderAfter = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kinds, $pick) : self::fromModrinth($reference, $kinds, $pick);
+            ['kind' => $kind, 'game' => $game, 'build' => $build] = $loaderAfter;
+            unset($loaderAfter['kind'], $loaderAfter['game'], $loaderAfter['build']);
             if (!LoaderProfiles::KINDS[$kind]['build']) {
                 if (version_compare($build, Versions::quiltLoader(), '>')) {
                     throw new Problem('pack_software', ['needs' => "$kind $build"]);
@@ -244,28 +263,33 @@ final class LoaderPack
                 // An installed loader may be older than the pack needs, and only a new installation updates it.
                 $build = null;
             }
-            if ($game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
+            if ($aside || $game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
                 $build ??= '';
-                $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build);
-                $after = $game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind);
+                $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build, (bool) $aside);
+                if (!Operations::permitted($server, $user, software: true)) {
+                    throw new Problem('permission');
+                }
+                $after = $aside ? [] : ($game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind));
                 Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'], true);
             }
             Operations::checkSpace($server, array_sum(array_column($loaderAfter['files'], 'size')) - array_sum(array_column($loaderBefore['files'] ?? [], 'size')));
         }
-        self::rejectDuplicates($server, $after, $loaderBefore, $loaderAfter);
+        if (!$aside) {
+            self::rejectDuplicates($server, $after, $loaderBefore, $loaderAfter);
+        }
 
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter')
-            + ($runtime ? ['runtime' => $runtime, 'previous' => RuntimeSwitch::snapshot($server)] : []);
+            + ($aside ? ['aside' => $aside] : []) + ($runtime ? ['runtime' => $runtime, 'previous' => RuntimeSwitch::snapshot($server)] : []);
     }
 
-    private static function fromModrinth(string $id, string $kind, callable $pick): array
+    private static function fromModrinth(string $id, array $kinds, callable $pick): array
     {
         $catalog = app(Modrinth::class);
         $project = $catalog->get("project/$id", []);
         if (($project['id'] ?? null) !== $id || ($project['project_type'] ?? null) !== 'modpack') {
             throw new Problem('project_unknown');
         }
-        $release = $pick($catalog->get("project/$id/version", ['loaders' => json_encode([$kind])]));
+        $release = $pick($catalog->get("project/$id/version", ['loaders' => json_encode($kinds)]));
         $files = array_values(array_filter($release['files'] ?? [], fn ($file) => ($file['primary'] ?? false) === true));
         $archive = ['url' => $files[0]['url'] ?? '', 'size' => $files[0]['size'] ?? 0, 'hash' => $files[0]['hashes']['sha512'] ?? ''];
         if (count($files) !== 1 || !preg_match("~\Ahttps://cdn\.modrinth\.com/data/$id/versions/[^/?#\\\\\s]+/[^/?#\\\\\s]+\.mrpack\z~", $archive['url'])
@@ -273,19 +297,21 @@ final class LoaderPack
             throw new Problem('pack_archive');
         }
         ['manifest' => $index, 'entries' => $entries] = Download::contents($archive['url'], $archive['size']);
+        $kind = self::kind($index, $kinds);
 
         return ['id' => $id, 'version' => $release['id'], 'title' => (string) $project['title'], 'number' => (string) $release['version_number'],
-            'archive' => $archive] + self::manifest($index, $entries, $kind);
+            'archive' => $archive, 'kind' => $kind] + self::manifest($index, $entries, $kind);
     }
 
-    private static function fromCurseForge(string $id, string $kind, callable $pick): array
+    private static function fromCurseForge(string $id, array $kinds, callable $pick): array
     {
         $catalog = app(CurseForge::class);
         $project = $catalog->project($id, 'modpack');
-        $release = $pick($catalog->packs($id, $kind));
+        $release = $pick($catalog->packs($id, $kinds));
         $client = CurseForge::archive($release);
         ['manifest' => $index, 'entries' => $entries] = Download::contents($client['url'], $client['size'], 'manifest.json');
-        $pack = ['id' => $id, 'version' => $release['id'], 'title' => $project['name'], 'number' => $release['version_number']];
+        $kind = self::kind($index, $kinds);
+        $pack = ['id' => $id, 'version' => $release['id'], 'title' => $project['name'], 'number' => $release['version_number'], 'kind' => $kind];
         if ($release['server'] === null) {
             return $pack + ['archive' => $client] + self::clientPack($index, $entries, $kind);
         }

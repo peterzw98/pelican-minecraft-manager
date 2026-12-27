@@ -323,7 +323,11 @@ abstract class ManagerPage extends Page
                 default => trans('minecraft-manager::strings.changes.'.($entry['enabled'] ? 'enable' : 'disable'), ['name' => $entry['title']]),
             };
         }
-        foreach (array_diff_key($plan['before'], $plan['after']) as $entry) {
+        if ($folders = $plan['aside']['folders'] ?? []) {
+            $lines[] = trans('minecraft-manager::strings.changes.aside', ['folders' => implode(', ', $folders), 'folder' => $plan['aside']['folder'],
+                'software' => LoaderProfiles::KINDS[$plan['previous']['kind']]['name']]);
+        }
+        foreach (isset($plan['aside']) ? [] : array_diff_key($plan['before'], $plan['after']) as $entry) {
             $lines[] = trans('minecraft-manager::strings.changes.remove', ['name' => $entry['title']]);
         }
         if (($plan['action'] ?? null) === 'loader-pack') {

@@ -254,6 +254,35 @@ try {
     check(MinecraftManager\Worlds::undo($server, $world('import', 'new.zip', 'fresh')), 'a folder that cannot be deleted does not block the way back');
     $wings->failing = false;
     $wings->tree = $worlds;
+    // A modpack changes the software: what does not fit is set aside and comes back if that fails
+    $old = $worlds + ['plugins'=>null, 'plugins/a.jar'=>'x', 'config'=>null, 'config/paper.yml'=>'x', 'bluemap'=>null, '.cache2'=>null, 'old-paper-20260101-000000'=>null, 'old-paper-20260101-000000/world'=>null];
+    $wings->tree = $old;
+    $aside = ['folder'=>'old-paper-20261227-120000', 'folders'=>MinecraftManager\RuntimeSwitch::leftovers($server)];
+    check($aside['folders'] === ['bluemap', 'plugins', 'world', 'world_nether'], 'worlds, plugins and unknown folders do not fit a pack');
+    MinecraftManager\RuntimeSwitch::setAside($server, $aside);
+    check(isset($wings->tree["$aside[folder]/world/level.dat"], $wings->tree["$aside[folder]/plugins/a.jar"], $wings->tree['config/paper.yml'], $wings->tree['server.properties'])
+        && MinecraftManager\RuntimeSwitch::leftovers($server) === [] && MinecraftManager\Worlds::list($server) === [], 'old folders are set aside');
+    $wings->tree += ['mods'=>null];
+    MinecraftManager\RuntimeSwitch::takeBack($server, $aside);
+    check($same($old + ['mods'=>null]), 'old folders are back');
+    MinecraftManager\RuntimeSwitch::takeBack($server, $aside);
+    check($same($old + ['mods'=>null]), 'taking back twice changes nothing');
+    $wings->tree = $old;
+    $wings->createDirectory($aside['folder'], '/');
+    $wings->renameFiles('/', [['from'=>'plugins', 'to'=>"$aside[folder]/plugins"]]);
+    MinecraftManager\RuntimeSwitch::takeBack($server, $aside);
+    check($same($old), 'half set aside, all taken back');
+    MinecraftManager\RuntimeSwitch::setAside($server, $aside);
+    $wings->tree += ['world'=>null, 'world/level.dat'=>'new'];
+    $blocked = $wings->tree;
+    rejects(fn () => MinecraftManager\RuntimeSwitch::takeBack($server, $aside), 'a new world is never overwritten');
+    check($same($blocked), 'and nothing was moved');
+    $empty = new ReflectionMethod(MinecraftManager\RuntimeSwitch::class, 'requireEmpty');
+    $wings->tree = ['old-paper-20261227-120000'=>null, 'old-paper-20261227-120000/world'=>null];
+    $empty->invoke(null, $server);
+    $wings->tree += ['bluemap'=>null];
+    rejects(fn () => $empty->invoke(null, $server), 'the folder with old worlds does not block a later change, others do');
+    $wings->tree = $worlds;
     $offline = new class extends DaemonFileRepository {
         public function getDirectory(string $path): array { throw new RuntimeException('offline'); }
     };
@@ -462,6 +491,23 @@ try {
     check(Modrinth::AGENT === 'Pelican-MinecraftManager/'.json_decode(file_get_contents(dirname((new ReflectionClass(Modrinth::class))->getFileName(), 2).'/plugin.json'))->version, 'one version number');
 
     check(Plugins::canAccess() && !Mods::canAccess() && !Modpacks::canAccess(), 'paper shows plugins only');
+    $before = config('minecraft-manager.eggs');
+    config(['minecraft-manager.eggs.forge'=>['f'], 'minecraft-manager.eggs.fabric'=>['g']]);
+    check(MinecraftManager\LoaderProfiles::packs($server) === ['fabric', 'forge'] && Modpacks::canAccess() && !Mods::canAccess(), 'paper shows packs for software with an egg');
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake(['https://api.modrinth.com/*' => Http::response(['hits'=>[], 'total_hits'=>0])]);
+    $html = Livewire::test(Modpacks::class)->set('tableSearch', 'Pack')->html();
+    check(!str_contains($html, 'Hangar'), 'Hangar has no packs');
+    check(str_contains($html, 'läuft mit Paper') && Http::recorded(fn ($request) => str_contains(urldecode($request->url()), '["categories:fabric","categories:forge"]'))->isNotEmpty(), 'packs for both loaders with a note');
+    config(['minecraft-manager.eggs.paper'=>[], 'minecraft-manager.eggs.spigot'=>['paper-test']]);
+    check(!Modpacks::canAccess(), 'no packs for Spigot');
+    config(['minecraft-manager.eggs.spigot'=>[], 'minecraft-manager.eggs.forge'=>['paper-test']]);
+    check(MinecraftManager\LoaderProfiles::packs($server) === ['forge'] && !str_contains(Livewire::test(Modpacks::class)->html(), 'läuft mit'), 'forge keeps its own packs');
+    config(['minecraft-manager.eggs'=>$before]);
+    $kind = fn (array $index) => (new ReflectionMethod(MinecraftManager\LoaderPack::class, 'kind'))->invoke(null, $index, ['fabric', 'forge', 'neoforge']);
+    check($kind(['dependencies'=>['minecraft'=>'1.20.1', 'forge'=>'47.2.0']]) === 'forge' && $kind(['dependencies'=>['fabric-loader'=>'0.16.0']]) === 'fabric'
+        && $kind(['minecraft'=>['modLoaders'=>[['id'=>'neoforge-21.1.1', 'primary'=>true]]]]) === 'neoforge' && $kind(['dependencies'=>['quilt-loader'=>'1']]) === 'fabric', 'software of a pack');
     config(['minecraft-manager.eggs.paper'=>[], 'minecraft-manager.eggs.forge'=>['paper-test']]);
     check(!Plugins::canAccess() && Mods::canAccess() && Modpacks::canAccess() && Software::canAccess(), 'forge shows mods and modpacks only');
     check(MinecraftManager\LoaderProfiles::folder($server) === 'mods', 'mods folder');

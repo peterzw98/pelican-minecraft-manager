@@ -4,6 +4,7 @@ return [
     'plugins' => 'Plugins',
     'mods' => 'Mods',
     'modpacks' => 'Modpacks',
+    'pack_switch' => 'Dieser Server läuft mit :software und kann selbst keine Mods laden. Ein Modpack stellt ihn auf die passende Software um und beginnt mit einer neuen Welt. Die bisherigen Welten und Plugins bleiben in einem eigenen Ordner erhalten.',
     'minecraft_version' => 'Minecraft-Version',
     'last_change' => 'Letzte Änderung',
     'unknown' => 'Unbekannt',
@@ -125,6 +126,7 @@ return [
     ],
 
     'changes' => [
+        'aside' => 'Welten und Plugins von :software passen nicht zum Modpack. Diese Ordner werden nach :folder verschoben: :folders. Der Server beginnt mit einer neuen Welt.',
         'client_pack' => 'Der Autor bietet kein nutzbares Serverpaket an, deshalb wird das Pack für Spieler verwendet. :count Mods nur für Spieler entfallen. Startet der Server nicht, enthält es weitere solche Mods.',
         'add' => ':name :version installieren',
         'update' => ':name :old → :new',

@@ -64,9 +64,15 @@ final class LoaderProfiles
         return isset(self::KINDS[$kind]) && (self::KINDS[$kind]['switch'] ?? true);
     }
 
-    public static function packs(Server $server): bool
+    /** @return string[] Software whose modpacks this server can get. A server that cannot load mods is changed to the software of the pack. */
+    public static function packs(Server $server): array
     {
-        return isset(self::KINDS[self::kind($server)]['pack']);
+        $kind = self::kind($server);
+        if (isset(self::KINDS[$kind]['pack'])) {
+            return [$kind];
+        }
+
+        return self::switchable($kind) ? array_values(array_filter(array_keys(self::targets()), fn ($target) => isset(self::KINDS[$target]['pack']))) : [];
     }
 
     public static function variables(Server $server): array

@@ -50,7 +50,7 @@ final class Modrinth
     /** Modrinth does not know of many server plugins whether they support servers. For mods that is a reason to refuse them. */
     private static function sides(string $loader): array
     {
-        return $loader === 'paper' ? ['required', 'optional', 'unknown'] : ['required', 'optional'];
+        return LoaderProfiles::plugins($loader) ? ['required', 'optional', 'unknown'] : ['required', 'optional'];
     }
 
     public function title(string $id): string
@@ -68,7 +68,7 @@ final class Modrinth
             throw new Problem('server_side');
         }
         $versions = $pin ? [$this->get("version/$pin", [])] : $this->get("project/$id/version", [
-            'loaders' => json_encode([$loader]), 'game_versions' => json_encode([$game]),
+            'loaders' => json_encode(LoaderProfiles::labels($loader)), 'game_versions' => json_encode([$game]),
         ]);
         $file = Plan::artifact(Paper::release($versions, $id, $game, $loader) ?? [], $game, $loader);
         $file['title'] = (string) $project['title'];
@@ -81,7 +81,7 @@ final class Modrinth
     {
         $data = $this->get('search', [
             'query' => $query,
-            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ...($game ? [['versions:'.$game]] : []), array_map(fn ($side) => "server_side:$side", self::sides($loader))]),
+            'facets' => json_encode([['project_type:'.$type], array_map(fn ($label) => "categories:$label", LoaderProfiles::labels($loader)), ...($game ? [['versions:'.$game]] : []), array_map(fn ($side) => "server_side:$side", self::sides($loader))]),
             'limit' => $limit,
             'offset' => (max(1, $page) - 1) * $limit,
         ]);

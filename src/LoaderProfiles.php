@@ -10,6 +10,8 @@ final class LoaderProfiles
     public const KINDS = [
         'paper' => ['name' => 'Paper', 'game' => 'MINECRAFT_VERSION', 'build' => 'BUILD_NUMBER', 'folder' => 'plugins', 'catalog' => 'paper'],
         'purpur' => ['name' => 'Purpur', 'game' => 'MINECRAFT_VERSION', 'build' => 'BUILD_NUMBER', 'folder' => 'plugins', 'catalog' => 'paper'],
+        // The egg compiles Spigot during every installation, so this plugin neither installs nor replaces it.
+        'spigot' => ['name' => 'Spigot', 'game' => 'DL_VERSION', 'build' => null, 'folder' => 'plugins', 'catalog' => 'spigot', 'switch' => false],
         'vanilla' => ['name' => 'Vanilla', 'game' => 'VANILLA_VERSION', 'build' => null, 'folder' => null, 'catalog' => null],
         'fabric' => ['name' => 'Fabric', 'game' => 'MC_VERSION', 'build' => 'LOADER_VERSION', 'folder' => 'mods', 'catalog' => 'fabric', 'pack' => 'fabric-loader'],
         'quilt' => ['name' => 'Quilt', 'game' => 'MC_VERSION', 'build' => null, 'folder' => 'mods', 'catalog' => 'quilt', 'pack' => 'quilt-loader'],
@@ -43,6 +45,23 @@ final class LoaderProfiles
     public static function catalog(Server $server): ?string
     {
         return self::KINDS[self::kind($server)]['catalog'] ?? null;
+    }
+
+    /** @return string[] Labels a release may carry to run on this loader. */
+    public static function labels(string $catalog): array
+    {
+        return $catalog === 'spigot' ? ['spigot', 'bukkit'] : [$catalog];
+    }
+
+    /** Whether the catalog offers plugins instead of mods. */
+    public static function plugins(string $catalog): bool
+    {
+        return in_array($catalog, ['paper', 'spigot'], true);
+    }
+
+    public static function switchable(?string $kind): bool
+    {
+        return isset(self::KINDS[$kind]) && (self::KINDS[$kind]['switch'] ?? true);
     }
 
     public static function packs(Server $server): bool
@@ -94,10 +113,10 @@ final class LoaderProfiles
         return preg_match('/\A\d[\d.]*\z/', $build) ? $build : '';
     }
 
-    /** @return array<string, string> Software with an approved egg on this panel. */
+    /** @return array<string, string> Software with an approved egg on this panel that a server can be changed to. */
     public static function targets(): array
     {
-        return array_map(fn ($kind) => $kind['name'], array_filter(self::KINDS, fn ($kind) => (bool) config("minecraft-manager.eggs.$kind", []), ARRAY_FILTER_USE_KEY));
+        return array_map(fn ($kind) => $kind['name'], array_filter(self::KINDS, fn ($kind) => self::switchable($kind) && (bool) config("minecraft-manager.eggs.$kind", []), ARRAY_FILTER_USE_KEY));
     }
 
     public static function target(string $kind): Egg

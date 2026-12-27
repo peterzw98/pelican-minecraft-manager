@@ -95,11 +95,11 @@ final class CurseForge
         if ($pin !== null) {
             throw new Problem('reference');
         }
-        $project = $this->project($id, $loader === 'paper' ? 'plugin' : 'mod');
+        $project = $this->project($id, LoaderProfiles::plugins($loader) ? 'plugin' : 'mod');
         $files = $this->get('mods/'.self::number($id).'/files', array_filter([
             'gameVersion' => $game, 'modLoaderType' => self::LOADERS[$loader] ?? null, 'pageSize' => 50,
         ]))['data'];
-        $release = Paper::release(array_map(fn ($file) => self::describe($file, $id, $loader === 'paper' ? 'paper' : null), $files), $id, $game, $loader) ?? [];
+        $release = Paper::release(array_map(fn ($file) => self::describe($file, $id, LoaderProfiles::plugins($loader) ? $loader : null), $files), $id, $game, $loader) ?? [];
         if ($release && $release['files'][0]['url'] === null) {
             throw self::forbidden($project['name']);
         }

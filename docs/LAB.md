@@ -195,3 +195,21 @@ Eine zweite Runde mit vier unabhängigen Prüfungen fand nichts, was den Einsatz
 | Seite während eines Softwarewechsels | Paper 1.21.8 von Build 60 auf 59 und zurück. Die Seite blieb erreichbar und zeigte „Software wird installiert“, danach „Abgeschlossen“. |
 
 Nur mit nachgebildetem Wings oder am Code geprüft sind: Archive mit leerer tar-Prüfsumme, wiederholtes Entsperren, Einstellungsseite nach einem Ausfall des Nodes, liegen gebliebene Ordner, der Grund bei technischen Fehlern und die Ablehnung bei mehrdeutigen Purpur-Versionen und abweichenden Startdateien.
+
+## Übersicht, Menü und Spigot
+
+Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. Der Stand ist noch nicht veröffentlicht.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Klick auf MM-Lab in der Serverliste | Die Übersicht öffnet sich statt der Konsole. |
+| Menü bei Paper, Forge und Spigot | Wichtige Seiten oben, darunter „Konfiguration“ und „Weitere“, kein Eintrag verloren. |
+| Starten, Befehl senden, Backup erstellen, Stoppen auf MM-Lab | Funktioniert aus der Übersicht. Status, Spielerzahl und Konsole aktualisieren sich ohne Neuladen. |
+| Darstellung auf 1440 und 375 Pixel Breite, dunkel und hell | Kein seitliches Scrollen. |
+| Spigot 1.21.4 mit dem Egg gebaut | Dauerte gut vier Minuten. Ohne EULA-Zustimmung endet der Start, die Übersicht erklärt warum. |
+| LuckPerms auf Spigot | Bukkit-Ausgabe samt Backup installiert. |
+| Update-Suche mit LuckPerms 5.4.145 gegen Modrinth | 5.5.95 gefunden. |
+
+Dabei gefunden und behoben: Die automatische Aktualisierung erneuerte nur den obersten Kasten der Übersicht.
+
+Nicht geprüft: Namen, Köpfe und Anmeldezeit mit echten Spielern, ein laufender Spigot-Server und das Menü eines anderen Spiels im Browser. Die Ansicht von Unterbenutzern ist nur durch die automatischen Tests abgedeckt.

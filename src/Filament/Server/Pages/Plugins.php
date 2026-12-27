@@ -8,7 +8,7 @@ use App\Repositories\Daemon\DaemonFileRepository;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Tables\Table;
-use MinecraftManager\{LoaderPack, LoaderProfiles, Operations, Paper, Plan};
+use MinecraftManager\{LoaderPack, LoaderProfiles, Operations, Paper, Plan, Updates};
 use Throwable;
 
 class Plugins extends CatalogPage
@@ -27,6 +27,25 @@ class Plugins extends CatalogPage
     public static function getNavigationLabel(): string
     {
         return trans('minecraft-manager::strings.plugins');
+    }
+
+    /** Updates the overview found, so that the menu never has to wait for a catalog. */
+    public static function getNavigationBadge(): ?string
+    {
+        $server = Filament::getTenant();
+        $count = count(Updates::known(Operations::inventory($server->uuid), LoaderProfiles::game($server), LoaderProfiles::catalog($server))['found'] ?? []);
+
+        return $count ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        return trans('minecraft-manager::strings.overview.badge');
     }
 
     public function getTitle(): string

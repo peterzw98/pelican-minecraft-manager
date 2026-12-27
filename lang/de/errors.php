@@ -77,6 +77,7 @@ return [
     'software_game' => ':name steht hier nicht für Minecraft :game zur Verfügung.',
     'software_jar' => 'Fabric und Quilt legen die Startdatei immer als server.jar an. Stelle unter Startup zuerst den Dateinamen server.jar ein.',
     'software_return' => 'Das Purpur-Egg kann Minecraft :game nicht erneut installieren, weil es dafür eine neuere Version nimmt. Ein gescheiterter Wechsel ließe sich deshalb nicht zurücksetzen. Erstelle ein Backup, stelle unter Startup eine andere Version ein und installiere den Server dann selbst neu.',
+    'software_spigot' => 'Spigot wird vom Egg bei jeder Installation neu gebaut. Deshalb lässt sich die Software hier nicht wechseln. Eine andere Version stellst du im Menü unter „Startet“ ein und installierst den Server danach neu.',
     'software_unknown' => 'Unbekannte Software.',
     'space' => 'Der Speicherplatz des Servers reicht nicht. Benötigt werden :needed MB, frei sind :free MB.',
     'synced' => 'Die Dateien wurden außerhalb dieser Seite geändert, zum Beispiel durch ein Backup. Die Liste ist jetzt wieder aktuell. Bitte wähle die Aktion erneut.',

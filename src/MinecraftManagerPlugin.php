@@ -13,7 +13,7 @@ use Filament\Notifications\Notification;
 use Filament\Panel;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
-use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Players, Plugins, Software};
+use MinecraftManager\Filament\Server\Pages\{GameSettings, Modpacks, Mods, Overview, Players, Plugins, Software};
 
 final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
 {
@@ -27,7 +27,7 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
     public function register(Panel $panel): void
     {
         if ($panel->getId() === 'server') {
-            $panel->pages([Plugins::class, Mods::class, Modpacks::class, Software::class, GameSettings::class, Players::class]);
+            $panel->tenantMiddleware([OpenOverview::class])->pages([Overview::class, Plugins::class, Mods::class, Modpacks::class, Software::class, GameSettings::class, Players::class]);
         }
     }
 

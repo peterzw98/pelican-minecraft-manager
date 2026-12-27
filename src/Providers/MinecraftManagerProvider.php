@@ -7,13 +7,15 @@ use App\Models\Subuser;
 use App\Services\Servers\ServerConfigurationStructureService;
 use Illuminate\Support\Facades\{Artisan, Cache};
 use Illuminate\Support\ServiceProvider;
-use MinecraftManager\{LockedConfiguration, Modrinth};
+use Filament\Navigation\NavigationManager;
+use MinecraftManager\{LockedConfiguration, Modrinth, Navigation};
 
 final class MinecraftManagerProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->bind(ServerConfigurationStructureService::class, LockedConfiguration::class);
+        $this->app->scoped(NavigationManager::class, Navigation::class);
     }
 
     public function boot(): void

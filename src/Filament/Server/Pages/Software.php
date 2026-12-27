@@ -51,6 +51,11 @@ class Software extends ManagerPage
         return Operations::permitted($this->server(), auth()->user(), software: true);
     }
 
+    public function getSubheading(): ?string
+    {
+        return LoaderProfiles::switchable(LoaderProfiles::kind($this->server())) ? parent::getSubheading() : trans('minecraft-manager::errors.software_spigot');
+    }
+
     /** @return array<string, string> */
     private function versions(string $list, ?string ...$of): array
     {
@@ -75,6 +80,7 @@ class Software extends ManagerPage
             Action::make('switch')
                 ->label(trans('minecraft-manager::strings.actions.switch'))
                 ->icon(TablerIcon::Switch3)
+                ->visible(fn () => LoaderProfiles::switchable(LoaderProfiles::kind($this->server())))
                 ->authorize(fn () => $this->writable())
                 ->disabled(fn () => $this->busy())
                 ->modalDescription(trans('minecraft-manager::strings.software.description'))

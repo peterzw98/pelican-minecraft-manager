@@ -473,6 +473,154 @@ try {
     check(!$offers(Livewire::test(Software::class), 'switch'), 'subuser without software permission');
     auth()->setUser($owner);
 
+
+    // Overview, menu and Spigot
+    $nav = function () use ($server) {
+        app()->forgetScopedInstances();
+        Filament::setCurrentPanel(Filament::getPanel('server'));
+        Filament::setTenant($server, isQuiet: true);
+
+        return collect(Filament::getCurrentPanel()->getNavigation())->mapWithKeys(fn ($group) => [(string) $group->getLabel() => collect($group->getItems())->map(fn ($item) => class_basename($item->getKey()))->values()->all()])->all();
+    };
+    $server->exists = true;
+    $menu = $nav();
+    check(app(\Filament\Navigation\NavigationManager::class) instanceof MinecraftManager\Navigation, 'own menu in use');
+    check($menu[''] === ['Overview', 'Console', 'Players', 'Plugins', 'FileResource', 'BackupResource'], 'important pages on top');
+    check(array_slice($menu['Konfiguration'], 0, 3) === ['GameSettings', 'Software', 'Startup'] && in_array('SubuserResource', $menu['Konfiguration'], true)
+        && in_array('DatabaseResource', $menu['Konfiguration'], true) && in_array('ActivityResource', $menu['Weitere'], true), 'other pages in groups');
+    check(array_keys($menu) === ['', 'Konfiguration', 'Weitere'], 'order of the groups');
+    config(['minecraft-manager.eggs.paper'=>[]]);
+    $plain = $nav();
+    check(array_keys($plain) === [''] && !in_array('Overview', $plain[''], true) && in_array('ActivityResource', $plain[''], true), 'menu of other games unchanged');
+    $count = fn (array $groups) => count(array_merge(...array_values($groups)));
+    check($count($plain) + 5 === $count($menu), 'no page is lost');
+    config(['minecraft-manager.eggs.paper'=>['paper-test']]);
+
+    $answers = function (string $state, array $log = ['[12:00:00 INFO]: <b>Hi</b>']) {
+        // Laravel keeps earlier fakes, so start from scratch.
+        Http::swap(new Illuminate\Http\Client\Factory);
+        Http::preventStrayRequests();
+        Http::fake(['*/logs*' => Http::response(['data'=>$log]), '*/power' => Http::response('', 202), '*/commands' => Http::response('', 204),
+            '*/api/servers/server-a' => Http::response(['state'=>$state, 'utilization'=>['uptime'=>7200000, 'cpu_absolute'=>38, 'memory_bytes'=>3000000000, 'disk_bytes'=>8000000000]]),
+            'https://sessionserver.mojang.com/*' => Http::response('', 404)]);
+        cache()->forget('servers.server-a.resources');
+    };
+    $server->forceFill(['cpu'=>200, 'memory'=>6000, 'disk'=>20000, 'backup_limit'=>3]);
+    $server->node->forceFill(['fqdn'=>'node.test', 'scheme'=>'http', 'daemon_connect'=>8080, 'daemon_token'=>encrypt('x')]);
+    $server->setRelation('allocation', (new App\Models\Allocation)->forceFill(['ip'=>'127.0.0.1', 'port'=>$pingPort, 'show_port'=>true]));
+    $listing = new class extends DaemonFileRepository {
+        public function getDirectory(string $path): array
+        {
+            return array_map(fn ($name) => ['name'=>$name, 'directory'=>!str_contains($name, '.'), 'file'=>str_contains($name, '.'), 'symlink'=>false, 'modified'=>'2026-12-26T10:00:00Z', 'size'=>10],
+                ['/'=>['server.properties', 'usercache.json', 'ops.json', 'plugins', 'world', 'logs'], '/plugins'=>['a.jar', 'b.jar'], '/world'=>['level.dat', 'playerdata'],
+                    '/world/playerdata'=>['069a79f4-44e9-4726-a5be-fca90e38aaf5.dat']][$path] ?? []);
+        }
+        public function getContent(string $path, ?int $notLargerThan = null): string
+        {
+            $notch = ['uuid'=>'069a79f4-44e9-4726-a5be-fca90e38aaf5', 'name'=>'Notch'];
+
+            return ['/server.properties'=>"level-name=world\ngamemode=survival\ndifficulty=hard\nwhite-list=true\n", '/usercache.json'=>json_encode([$notch]),
+                '/ops.json'=>json_encode([$notch]), '/logs/latest.log'=>"[14:02:11] [Server thread/INFO]: Notch joined the game\n"][$path] ?? '';
+        }
+    };
+    app()->instance(DaemonFileRepository::class, $listing);
+    auth()->setUser($owner);
+    $answers('running');
+    $page = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class);
+    check(str_contains($page->html(), 'Wird geladen') && Http::recorded(fn ($request) => str_contains($request->url(), '/api/servers/'))->isEmpty(), 'overview opens before it asks the server');
+    $page->call('load');
+    $html = $page->html();
+    foreach (['Spieler online: 3 von 20', 'Notch', 'Operator', 'seit 14:02 Uhr', 'Paper 1.21.4', '2 installiert', 'Überleben', 'Schwer', '0 von 3 Plätzen', '&lt;b&gt;Hi&lt;/b&gt;'] as $text) {
+        check(str_contains($html, $text), "overview shows $text");
+    }
+    check(preg_match('~38\s?% / 200\s?%~u', $html) === 1 || !print(substr($html, (int) strpos($html, 'tabular-nums'), 300)), 'CPU and its limit');
+    check(str_contains($html, 'wire:poll.15s="$refresh"') && !str_contains($html, 'partiallyRenderSchemaComponent'), 'the whole overview refreshes itself');
+    check(!str_contains($html, '<b>Hi</b>'), 'console output is escaped');
+    check(!$offers($page, 'exclude_start') && $offers($page, 'exclude_stop') && $offers($page, 'exclude_restart'), 'buttons of a running server');
+    $sent = fn (string $path) => Http::recorded(fn ($request) => str_ends_with($request->url(), $path))->map(fn ($pair) => $pair[0]->data())->values()->all();
+    $page->set('command', "say a\nstop")->call('sendCommand');
+    check(($sent('/commands')[0]['commands'] ?? null) === ['say a stop'] && $page->get('command') === null, 'a line break does not start a second command');
+    $page->call('mountAction', 'exclude_stop');
+    check(($sent('/power')[0]['action'] ?? null) === 'stop', 'stop button');
+    $answers('offline', ['You need to agree to the EULA in order to run the server.']);
+    $page = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class)->call('load');
+    check(str_contains($page->html(), 'Zuletzt gespielt') && str_contains($page->html(), 'Notch') && str_contains($page->html(), 'Minecraft-EULA akzeptiert'), 'overview of a stopped server');
+    check($offers($page, 'exclude_start') && !$offers($page, 'exclude_stop'), 'buttons of a stopped server');
+    try {
+        $page->set('command', 'say a')->call('sendCommand');
+    } catch (Throwable) {
+    }
+    check($sent('/commands') === [], 'no command to a stopped server');
+
+    // Everyone sees only what their permissions allow
+    $guest = (new User)->forceFill(['id'=>90]);
+    $server->setRelation('subusers', collect([(object)['user_id'=>90, 'permissions'=>['control.stop']]]));
+    auth()->setUser($guest);
+    $answers('running');
+    $page = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class)->call('load');
+    $html = $page->html();
+    foreach (['Letzte Konsolenmeldungen', '&lt;b&gt;Hi', 'Backup erstellen', '2 installiert', 'Überleben', 'Operator', 'Befehl eingeben'] as $text) {
+        check(!str_contains($html, $text), "hidden without permission: $text");
+    }
+    check($offers($page, 'exclude_stop') && !$offers($page, 'exclude_restart'), 'only the allowed button');
+    try {
+        $page->set('command', 'op me')->call('sendCommand');
+    } catch (Throwable) {
+    }
+    check($sent('/commands') === [], 'no command without permission');
+    auth()->setUser($owner);
+
+    // The click in the server list
+    $open = function (string $referer, string $route = 'filament.server.pages.console') {
+        $request = Illuminate\Http\Request::create('http://localhost/server/abc12345/console', 'GET', server: ['HTTP_REFERER'=>$referer]);
+        $request->setRouteResolver(fn () => (new Illuminate\Routing\Route('GET', 'x', []))->name($route));
+
+        return (new MinecraftManager\OpenOverview)->handle($request, fn () => response('console'))->headers->get('Location') ?? 'console';
+    };
+    $list = App\Filament\App\Resources\Servers\Pages\ListServers::getUrl(panel: 'app');
+    check(str_ends_with($open("$list?tab=my"), '/overview') && $open('http://localhost/server/abc12345/files') === 'console' && $open($list, 'filament.server.pages.startup') === 'console', 'the server list opens the overview');
+    config(['minecraft-manager.eggs.paper'=>[]]);
+    check($open($list) === 'console', 'other games open the console');
+
+    // Updates
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    $hash = fn (string $char) => str_repeat($char, 128);
+    $new = fn (string $project, string $id, string $type = 'release') => ['id'=>$id, 'project_id'=>$project, 'version_number'=>"v-$id", 'version_type'=>$type, 'game_versions'=>['1.21.4'], 'loaders'=>['bukkit'], 'dependencies'=>[],
+        'files'=>[['primary'=>true, 'filename'=>'a.jar']]];
+    Http::fake(['*/version_files/update' => Http::response([$hash('a')=>$new('aaaaaaaa', 'newer111'), $hash('b')=>$new('bbbbbbbb', 'current1')]), '*' => Http::response('', 500)]);
+    $have = fn (string $id, string $version, string $char) => ['id'=>$id, 'version'=>$version, 'title'=>"T-$id", 'number'=>'1', 'hash'=>$hash($char)];
+    $inventory = ['aaaaaaaa'=>$have('aaaaaaaa', 'older111', 'a'), 'bbbbbbbb'=>$have('bbbbbbbb', 'current1', 'b'), 'hg-5'=>$have('hg-5', 'hg-1', 'c')];
+    check(MinecraftManager\Updates::known($inventory, '1.21.4', 'spigot') === null, 'nothing known before the search');
+    $result = MinecraftManager\Updates::find($inventory, '1.21.4', 'spigot');
+    check($result === ['found'=>['aaaaaaaa'=>['title'=>'T-aaaaaaaa', 'old'=>'1', 'new'=>'v-newer111']], 'open'=>1], 'updates found, failures counted');
+    check(MinecraftManager\Updates::known($inventory, '1.21.4', 'spigot') === $result, 'result is kept for the menu');
+
+    // Spigot
+    config(['minecraft-manager.eggs.spigot'=>['paper-test']]);
+    $variables = $server->variables;
+    $server->setRelation('variables', collect([(object)['env_variable'=>'DL_VERSION', 'server_value'=>'1.21.4']]));
+    check(Plugins::canAccess() && !Mods::canAccess() && MinecraftManager\LoaderProfiles::game($server) === '1.21.4', 'Spigot shows plugins');
+    check(!isset(MinecraftManager\LoaderProfiles::targets()['spigot']), 'no switch to Spigot');
+    $answers('offline');
+    Http::fake(['https://api.modrinth.com/*' => Http::response(['hits'=>[], 'total_hits'=>0])]);
+    $page = Livewire::test(Plugins::class)->set('tableSearch', 'Spi');
+    check(!str_contains($page->html(), 'Hangar'), 'Hangar only for Paper');
+    check(Http::recorded(fn ($request) => str_contains(urldecode($request->url()), '["categories:spigot","categories:bukkit"]'))->isNotEmpty(), 'catalog asks for Spigot and Bukkit');
+    $page = Livewire::test(Software::class);
+    check(!$offers($page, 'switch') && str_contains($page->html(), 'Spigot wird vom Egg'), 'software page explains Spigot');
+    foreach ([['paper', '1.21.4', '1'], ['spigot', '1.21.5', '']] as $target) {
+        try {
+            MinecraftManager\RuntimeSwitch::runtime($server, ...$target);
+            $key = null;
+        } catch (MinecraftManager\Problem $exception) {
+            $key = $exception->data()['key'];
+        }
+        check($key === 'software_spigot', 'no change from or to Spigot');
+    }
+    $server->setRelation('variables', $variables)->setRelation('subusers', collect())->setRelation('allocation', null);
+    config(['minecraft-manager.eggs.spigot'=>[], 'minecraft-manager.eggs.paper'=>['paper-test']]);
+
     auth()->setUser((new User)->forceFill(['id'=>74]));
     try {
         (new Plugins)->mount();

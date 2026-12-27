@@ -3,6 +3,7 @@
 use MinecraftManager\Paper;
 
 require_once __DIR__.'/../src/Problem.php';
+require_once __DIR__.'/../src/LoaderProfiles.php';
 require_once __DIR__.'/../src/Paper.php';
 
 function check(bool $ok, string $test): void
@@ -109,7 +110,7 @@ try {
     check($problem->data() === ['key'=>'dependency_failed', 'replace'=>['name'=>'Balm', 'reason'=>['key'=>'no_release', 'replace'=>[]]]], 'the missing library is named');
 }
 
-foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'Worlds'] as $class) {
+foreach (['Modrinth', 'Versions', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'Worlds'] as $class) {
     require_once __DIR__."/../src/$class.php";
 }
 use MinecraftManager\{Files, LoaderPack, LoaderProfiles, Nbt, Players, Properties, Versions};
@@ -303,3 +304,29 @@ check(!MinecraftManager\Worlds::tar(str_pad("PK\x03\x04", 512, "\0")), 'plain zi
 
 [$manifest, $update] = array_map(fn ($file) => json_decode(file_get_contents(dirname(__DIR__)."/$file.json"), true), ['plugin', 'update']);
 check($update['*']['version'] === $manifest['version'], 'the update button offers this version');
+
+// Spigot runs plugins made for Bukkit, but not those that only name Paper
+$plugin = fn (string ...$loaders) => ['project_id'=>'abc12345', 'version_type'=>'release', 'game_versions'=>['1.21.4'], 'loaders'=>$loaders, 'files'=>[['primary'=>true, 'filename'=>'a.jar']]];
+check(Paper::release([$plugin('bukkit')], 'abc12345', '1.21.4', 'spigot') !== null && Paper::release([$plugin('paper', 'spigot')], 'abc12345', '1.21.4', 'spigot') !== null, 'plugins for Spigot and Bukkit');
+check(Paper::release([$plugin('paper', 'folia')], 'abc12345', '1.21.4', 'spigot') === null && Paper::release([$plugin('spigot')], 'abc12345', '1.21.4') === null, 'plugins only for Paper refused on Spigot');
+
+// Status query of the game
+$text = json_encode(['version'=>['name'=>'x'], 'players'=>['max'=>20, 'online'=>3, 'sample'=>[['name'=>'Notch', 'id'=>'069A79F4-44E9-4726-A5BE-FCA90E38AAF5'],
+    ['name'=>'§aBuy now', 'id'=>'00000000-0000-0000-0000-000000000000'], 'x']], 'description'=>str_repeat('a', 300)]);
+$number = fn (int $value) => $value < 128 ? chr($value) : chr($value & 127 | 128).chr($value >> 7);
+$body = "\x00".$number(strlen($text)).$text;
+$answer = $number(strlen($body)).$body;
+check(MinecraftManager\Ping::unpack($answer) === $text && MinecraftManager\Ping::unpack(substr($answer, 0, -1)) === null && MinecraftManager\Ping::unpack('') === null
+    && MinecraftManager\Ping::unpack(str_repeat("\xFF", 20)) === null, 'only a complete answer counts');
+check(MinecraftManager\Ping::read($text) === ['online'=>3, 'max'=>20, 'players'=>['069a79f4-44e9-4726-a5be-fca90e38aaf5'=>'Notch']], 'players without advertising');
+check(MinecraftManager\Ping::read('{}') === null && MinecraftManager\Ping::read('[1') === null && MinecraftManager\Ping::read('{"players":7}') === null, 'unusable answers');
+check(MinecraftManager\Ping::request('a', 25565) === "\x0B\x00\xFF\xFF\xFF\xFF\x0F\x01a\x63\xDD\x01\x01\x00", 'request');
+$listener = stream_socket_server('tcp://127.0.0.1:0');
+$port = (int) substr(strrchr(stream_socket_get_name($listener, false), ':'), 1);
+fclose($listener);
+$fake = proc_open([PHP_BINARY, '-r', '$s = stream_socket_server("tcp://127.0.0.1:'.$port.'"); echo "x"; for ($i = 0; $i < 2; $i++) { $c = stream_socket_accept($s, 5); fread($c, 99); foreach (str_split(base64_decode("'
+    .base64_encode($answer).'"), 100) as $part) { fwrite($c, $part); usleep(1000); } fclose($c); }'], [1=>['pipe', 'w']], $pipes);
+fread($pipes[1], 1);
+check((MinecraftManager\Ping::ask('127.0.0.1', $port)['online'] ?? null) === 3, 'answer in several parts');
+$pingPort = $port;
+check(MinecraftManager\Ping::ask('127.0.0.1', 1, 0.3) === null, 'closed port');

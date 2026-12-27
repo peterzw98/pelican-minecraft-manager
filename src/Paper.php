@@ -59,7 +59,7 @@ final class Paper
         foreach ($versions as $v) {
             if (($v['project_id'] ?? null) !== $project || ($v['version_type'] ?? null) !== 'release'
                 || !is_array($v['game_versions'] ?? null) || !in_array($game, $v['game_versions'], true)
-                || !is_array($v['loaders'] ?? null) || !in_array($loader, $v['loaders'], true)
+                || !is_array($v['loaders'] ?? null) || !array_intersect(LoaderProfiles::labels($loader), $v['loaders'])
                 || !is_array($v['files'] ?? null)) {
                 continue;
             }

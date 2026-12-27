@@ -18,7 +18,7 @@ final class Players
         return is_string($name) && preg_match('/\A[A-Za-z0-9_]{3,16}\z/', $name) === 1;
     }
 
-    private static function uuid(mixed $uuid): ?string
+    public static function uuid(mixed $uuid): ?string
     {
         return is_string($uuid) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $uuid) ? strtolower($uuid) : null;
     }

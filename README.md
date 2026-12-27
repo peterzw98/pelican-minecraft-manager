@@ -1,16 +1,19 @@
 # Minecraft Manager für Pelican
 
-Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Navigation von Minecraft-Servern. Welche Seiten erscheinen, hängt von der Software ab:
+Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Minecraft-Servern neu und ergänzt eigene Seiten. Welche Seiten erscheinen, hängt von der Software ab:
 
-| Seite | Paper, Purpur | Vanilla | Fabric, Quilt, Forge, NeoForge |
-|---|---|---|---|
-| Plugins | ja | nein | nein |
-| Mods | nein | nein | ja |
-| Modpacks | nein | nein | ja |
-| Server-Software | ja | ja | ja |
-| Spieleinstellungen | ja | ja | ja |
-| Spieler | ja | ja | ja |
+| Seite | Paper, Purpur | Spigot | Vanilla | Fabric, Quilt, Forge, NeoForge |
+|---|---|---|---|---|
+| Übersicht | ja | ja | ja | ja |
+| Plugins | ja | ja | nein | nein |
+| Mods | nein | nein | nein | ja |
+| Modpacks | nein | nein | nein | ja |
+| Server-Software | ja | nur Anzeige | ja | ja |
+| Spieleinstellungen | ja | ja | ja | ja |
+| Spieler | ja | ja | ja | ja |
 
+- **Übersicht** zeigt Status, Adresse, Spieler, die letzten Konsolenmeldungen, Auslastung, Plugins oder Mods, Spieleinstellungen und Backups. Starten, Stoppen, Befehle und Backups gehen direkt von dort. Ein Klick in der Serverliste öffnet diese Seite. Jeder sieht nur, was seine Rechte erlauben.
+- **Menü:** Übersicht, Konsole, Spieler, Plugins oder Mods, Dateien und Backups stehen oben. Darunter folgen die Gruppen „Konfiguration“ und „Weitere“. Server anderer Spiele behalten das normale Menü.
 - **Plugins** und **Mods** durchsuchen Modrinth, bei Plugins auch Hangar und auf Wunsch CurseForge, und installieren, aktualisieren, deaktivieren und entfernen Einträge samt Pflichtbibliotheken.
 - **Modpacks** installiert, aktualisiert und entfernt Packs von Modrinth und CurseForge. Braucht ein Pack eine andere Minecraft- oder Loader-Version, wird sie gleich mitinstalliert.
 - **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
@@ -36,7 +39,7 @@ Nach einem Update des Plugins oder geänderten Variablen starten die Queue-Worke
 | Variable | Bedeutung |
 |---|---|
 | `MM_PAPER_EGGS` | UUIDs der Paper-Eggs |
-| `MM_PURPUR_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
+| `MM_PURPUR_EGG`, `MM_SPIGOT_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
 | `MM_CURSEFORGE_KEY` | Eigener API-Schlüssel für CurseForge, optional |
 | `MM_CURSEFORGE_MIRROR` | `true` erlaubt CurseForge ohne Schlüssel über einen öffentlichen Spiegel, Standard ist `false` |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
@@ -45,7 +48,7 @@ Die Eggs und den CurseForge-Schlüssel stellst du im Adminbereich unter Plugins 
 
 Stehen die Variablen nur in der Datei `.env`, darf das Panel keinen Konfigurationscache verwenden (`php artisan config:cache` oder `optimize`). Laravel liest die Datei dann nicht mehr, und alle Seiten des Plugins verschwinden. `php artisan config:clear` behebt das. Das offizielle Docker-Image legt keinen solchen Cache an.
 
-Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`, Paper-Eggs außerdem die Variable `PROJECT=paper`. Bei `latest` bleibt der Katalog leer.
+Mehrere UUIDs werden mit Komma getrennt. Eine Software ohne Eintrag wird weder erkannt noch zum Wechsel angeboten. Vorgesehen sind die Eggs aus [pelican-eggs/minecraft](https://github.com/pelican-eggs/minecraft/tree/main/java). Sie brauchen das Tag `minecraft` und eine feste Minecraft-Version wie `1.21.4`, Paper-Eggs außerdem die Variable `PROJECT=paper`. Bei `latest` bleibt der Katalog leer. Das gilt auch für Spigot, dort steht die Version in `DL_VERSION`.
 
 `DB_QUEUE_RETRY_AFTER` darf auf dem Standard von 90 Sekunden bleiben und muss über 80 liegen. Ältere Versionen verlangten `450`. Der Wert schadet nicht, nach einem Absturz des Workers beginnt das Zurücksetzen dann aber erst nach siebeneinhalb Minuten.
 
@@ -69,7 +72,7 @@ Besitzer und Administratoren dürfen alles. Unterbenutzer brauchen das Minecraft
 | `minecraft.settings` | Spieleinstellungen speichern, Welten ändern | Dateien und deren Inhalt lesen, Dateien ändern, für Welten zusätzlich `minecraft.content` und alles aus dessen Zeile |
 | `minecraft.players` | Spieler verwalten | Dateien und deren Inhalt lesen, Konsolenbefehle senden |
 
-Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
+Die Rechte werden vor jedem Arbeitsschritt erneut geprüft. Die Übersicht braucht kein eigenes Recht, ihre Teile richten sich nach den vorhandenen Pelican-Rechten.
 
 ## Verhalten
 
@@ -90,6 +93,10 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 
 ## Grenzen
 
+- Wer online ist, erfährt die Übersicht über die Statusabfrage des Spiels. Das Panel muss die Adresse des Servers dafür erreichen. Der Server nennt höchstens zwölf Namen und bei `hide-online-players=true` gar keine. Mit `enable-status=false` fehlt auch die Anzahl.
+- Updates zeigen Übersicht und Menü nur für Plugins und Mods, die über das Plugin installiert wurden. Das Ergebnis wird 30 Minuten gemerkt.
+- Spigot lässt sich nicht über „Server-Software“ wechseln, weil das Egg es bei jeder Installation neu baut. Der Katalog zeigt nur Plugins, die für Spigot oder Bukkit freigegeben sind.
+- Das Menü hängt von der Menüverwaltung des Panels ab. Nach einem größeren Panel-Update kann eine Anpassung nötig sein.
 - Höchstens 100 verwaltete Plugins oder Mods, 512 MiB je Datei und 2 GiB insgesamt
 - Modpacks bis 12000 Dateien. Modrinth-Packs nur mit Dateien von Modrinth. Skripte aus Packs werden nicht ausgeführt.
 - Quilt-Server bekommen immer den neuesten Loader, weil das Egg keinen anderen anbietet.

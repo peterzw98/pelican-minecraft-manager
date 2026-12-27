@@ -44,7 +44,8 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     public function getTabs(): array
     {
         $more = [
-            ...($this->projectType() === 'plugin' ? ['hangar' => Tab::make('Hangar')] : []),
+            // Hangar only lists plugins for Paper.
+            ...(LoaderProfiles::catalog($this->server()) === 'paper' ? ['hangar' => Tab::make('Hangar')] : []),
             ...(CurseForge::available() ? ['curseforge' => Tab::make('CurseForge')] : []),
         ];
 

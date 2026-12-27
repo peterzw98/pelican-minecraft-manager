@@ -77,6 +77,7 @@ return [
     'software_game' => ':name is not available here for Minecraft :game.',
     'software_jar' => 'Fabric and Quilt always name the start file server.jar. Set the file name to server.jar under Startup first.',
     'software_return' => 'The Purpur egg cannot install Minecraft :game again, because it picks a newer version instead. A failed change could therefore not be undone. Create a backup, set another version under Startup and then reinstall the server yourself.',
+    'software_spigot' => 'The egg builds Spigot again for every installation, so the software cannot be changed here. Set another version in the startup settings and reinstall the server afterwards.',
     'software_unknown' => 'Unknown software.',
     'space' => 'The server does not have enough disk space. :needed MB are needed, :free MB are free.',
     'synced' => 'The files were changed outside this page, for example by a backup. The list is up to date again. Please choose the action again.',

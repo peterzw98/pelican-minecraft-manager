@@ -39,12 +39,17 @@ abstract class ManagerPage extends Page
 
     public static function canAccess(): bool
     {
+        return static::reachable() && auth()->user()->can(SubuserPermission::FileRead, Filament::getTenant());
+    }
+
+    /** Whether this is a Minecraft server the user may open right now. */
+    protected static function reachable(): bool
+    {
         $server = Filament::getTenant();
         $user = auth()->user();
 
         return $server instanceof Server && $user && $user->canAccessTenant($server)
             && LoaderProfiles::kind($server) !== null
-            && $user->can(SubuserPermission::FileRead, $server)
             && (static::accessibleOutsideConflict() || Operations::recoverable($server));
     }
 

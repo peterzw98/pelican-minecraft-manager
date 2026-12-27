@@ -38,7 +38,7 @@ final class Java
     {
         return Cache::remember("mm:java:$loader:{$file['hash']}", 2592000, function () use ($file, $loader) {
             $entries = Download::directory($file['url'], $file['size']);
-            foreach (['paper' => ['paper-plugin.yml', 'plugin.yml'], 'fabric' => ['fabric.mod.json']][$loader] ?? [] as $name) {
+            foreach (['paper' => ['paper-plugin.yml', 'plugin.yml'], 'spigot' => ['plugin.yml'], 'fabric' => ['fabric.mod.json']][$loader] ?? [] as $name) {
                 if (isset($entries[$name])) {
                     $main = self::main($name, (string) Download::read($file['url'], $file['size'], $entries[$name], 1048576));
                     if ($class = $entries[strtr($main, '.', '/').'.class'] ?? null) {

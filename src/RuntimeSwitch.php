@@ -51,6 +51,10 @@ final class RuntimeSwitch
         }
         $current = LoaderProfiles::kind($server);
         $old = LoaderProfiles::game($server);
+        // A failed change would have to compile Spigot again, which can take long and fail itself.
+        if (!LoaderProfiles::switchable($kind) || !LoaderProfiles::switchable($current)) {
+            throw new Problem('software_spigot');
+        }
         // A failed change installs the current software again.
         if ($current === 'purpur' && $old !== null && Versions::ambiguous($old)) {
             throw new Problem('software_return', ['game' => $old]);

@@ -23,11 +23,11 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 
 ## Installation
 
-1. Mit `git archive --format=zip --prefix=minecraft-manager/ -o minecraft-manager.zip HEAD` ein ZIP erzeugen und im Pluginmanager importieren, oder `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
-2. Im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
+1. Im Adminbereich unter Plugins „Von URL importieren“ wählen und `https://github.com/peterzw98/pelican-minecraft-manager/archive/refs/heads/main.zip` eintragen. Alternativ `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
+2. Beim Plugin auf „Installieren“ klicken oder im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
 3. Die Variablen unten in der Umgebung des Panels setzen, dann den Konfigurationscache leeren.
 
-**Update:** Das neue ZIP importieren oder die Dateien ersetzen, danach Schritt 2 wiederholen. Vorher müssen laufende Änderungen abgeschlossen sein.
+**Update:** Dieselbe Adresse noch einmal importieren, Pelican installiert die neue Version dann selbst. Wer Dateien kopiert, wiederholt Schritt 2. Vorher müssen laufende Änderungen abgeschlossen sein.
 
 **Backups:** Modpacks, Softwarewechsel und das Löschen von Welten brauchen einen freien Backup-Platz. Pelican legt Server ohne Angabe mit einem Backup-Limit von 0 an, dann werden diese Änderungen abgelehnt. Außerdem erlaubt Pelican standardmäßig nur zwei Backups in zehn Minuten.
 

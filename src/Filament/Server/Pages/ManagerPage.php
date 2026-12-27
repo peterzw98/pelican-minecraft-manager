@@ -262,7 +262,8 @@ abstract class ManagerPage extends Page
     {
         Notification::make()
             ->title(trans('minecraft-manager::strings.notifications.failed'))
-            ->body($message)
+            // Filament accepts HTML here, and messages may contain names from catalogs and archives.
+            ->body(e($message))
             ->status($status)
             ->send();
     }

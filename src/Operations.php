@@ -7,6 +7,7 @@ use App\Models\{Server, User};
 use App\Repositories\Daemon\{DaemonFileRepository, DaemonServerRepository};
 use Illuminate\Support\Facades\{Context, DB};
 use Illuminate\Support\Str;
+use Throwable;
 
 final class Operations
 {
@@ -290,6 +291,12 @@ final class Operations
     /** Wings remembers the refusal until it reads the configuration again. */
     public static function unlock(Server $server): void
     {
-        rescue(fn () => app(DaemonServerRepository::class)->setServer($server)->sync());
+        $job = new Unlock($server->id);
+        try {
+            $job->handle();
+        } catch (Throwable $e) {
+            report($e);
+            dispatch($job->delay(15));
+        }
     }
 }

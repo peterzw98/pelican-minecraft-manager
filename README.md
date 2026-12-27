@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.1** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.2** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -75,6 +75,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks, Softwarewechseln und beim Löschen einer Welt ist es Pflicht. Diese Backups enthalten alle Dateien, auch die in `.pelicanignore` genannten.
 - Hat das Löschen einer Welt begonnen, lässt es sich nicht mehr zurücknehmen. Die Welt gibt es dann nur noch im Backup.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
+- Ist der Node beim Entsperren gerade nicht erreichbar, versucht es das Plugin bis zu einen Tag lang alle 30 Sekunden erneut.
 - Heruntergeladen wird nur von den Servern von Modrinth, Hangar und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, Hangar SHA-256, CurseForge nur das schwächere SHA-1.
 - Plugins und Mods, die eine neuere Java-Version als die des Servers brauchen, werden vor der Installation abgelehnt. Die Kataloge nennen sie nicht, deshalb liest das Plugin sie aus der Datei. Nicht geprüft werden Mods innerhalb eines Modpacks, Archive mit mehr als 20000 Dateien und Server, deren Docker-Image die Java-Version nicht im Namen trägt.
 - Braucht eine Mod eine Bibliothek, die schon aus einem anderen Katalog installiert ist, wird diese verwendet. Fehlt für Quilt eine Bibliothek wie Fabric API, nimmt das Plugin die Ausgabe für Fabric. Dieselbe Mod aus zwei Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.

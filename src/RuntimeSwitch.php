@@ -12,7 +12,7 @@ use RuntimeException;
 final class RuntimeSwitch
 {
     /** Folders with what a server had before a modpack changed its software. */
-    private const ASIDE = '/\Aold-[a-z]+-\d{8}-\d{6}\z/';
+    public const ASIDE = '/\Aold-[a-z]+-\d{8}-\d{6}\z/';
 
     public static function preview(Server $server, User $user, string $kind, string $game, string $build): array
     {
@@ -114,6 +114,7 @@ final class RuntimeSwitch
     {
         $fs = app(DaemonFileRepository::class)->setServer($server);
         foreach ($fs->getDirectory('/') as $entry) {
+            self::rejectLink($entry);
             if (!($entry['directory'] ?? false)) {
                 continue;
             }
@@ -137,21 +138,38 @@ final class RuntimeSwitch
      */
     public static function leftovers(Server $server): array
     {
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $root = $fs->getDirectory('/');
+        $worlds = [explode('/', Worlds::active($fs, array_column($root, 'name')))[0], ...array_column(Worlds::list($server), 'folder')];
         $folders = [];
-        foreach (app(DaemonFileRepository::class)->setServer($server)->getDirectory('/') as $entry) {
+        foreach ($root as $entry) {
+            self::rejectLink($entry);
             $name = $entry['name'];
-            if (!($entry['directory'] ?? false) || str_starts_with($name, '.') || preg_match(self::ASIDE, $name)
-                || (in_array($name, Worlds::OTHER, true) && !in_array($name, ['plugins', 'mods'], true))) {
-                continue;
+            $known = str_starts_with($name, '.') || preg_match(self::ASIDE, $name) || in_array($name, array_diff(Worlds::OTHER, ['plugins', 'mods']), true);
+            if (($entry['directory'] ?? false) && (!$known || in_array($name, $worlds, true))) {
+                $folders[] = $name;
             }
-            if ($entry['symlink'] ?? false) {
-                throw new Problem('folder_unknown', ['folder' => $name]);
-            }
-            $folders[] = $name;
         }
         sort($folders);
 
         return $folders;
+    }
+
+    /** Wings does not tell whether a link leads to a folder, which may be a world. */
+    private static function rejectLink(array $entry): void
+    {
+        if (($entry['symlink'] ?? false) && !in_array($entry['name'], array_diff(Worlds::OTHER, ['plugins', 'mods']), true)) {
+            throw new Problem('folder_link', ['name' => $entry['name']]);
+        }
+    }
+
+    /** @return string[] Folders that are set aside at the moment, which may be none or only some of them */
+    public static function moved(Server $server, array $aside): array
+    {
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+
+        return in_array($aside['folder'], array_column($fs->getDirectory('/'), 'name'), true)
+            ? array_values(array_intersect($aside['folders'], array_column($fs->getDirectory('/'.$aside['folder']), 'name'))) : [];
     }
 
     /** @param  array{folder: string, folders: string[]}  $aside */
@@ -172,7 +190,7 @@ final class RuntimeSwitch
         if (!in_array($aside['folder'], $root, true)) {
             return;
         }
-        $moved = array_values(array_intersect($aside['folders'], array_column($fs->getDirectory('/'.$aside['folder']), 'name')));
+        $moved = self::moved($server, $aside);
         // The pack leaves an empty folder "mods" behind.
         $new = array_values(array_intersect($moved, $root));
         foreach ($new as $folder) {

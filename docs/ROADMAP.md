@@ -10,7 +10,7 @@
 | P3 Software | Fertig | Nichts Wesentliches |
 | P4 Mods und Packs | Fertig | CurseForge mit eigenem Schlüssel gegen die echte API |
 | P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Bilder der Gegenstände entfallen aus rechtlichen Gründen. |
-| P6 Ausbau | Hangar und Spigot-Server fertig | Wechsel zu Spigot, Companion, FTB. Nicht geplant. |
+| P6 Ausbau | Hangar, Spigot-Server und Oberfläche für sonstige Eggs wie FTB fertig | Wechsel zu Spigot, Companion, FTB-Katalog. Nicht geplant. |
 | Übersicht und Menü | Fertig | Mit echten Spielern noch nicht geprüft |
 
 ### Vor dem Einsatz beim Betreiber

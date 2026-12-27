@@ -214,7 +214,7 @@ final class ApplyPlan implements ShouldQueue
 
             return;
         }
-        if ((new Files($server))->converge(Files::set($plan, 'after'), Files::set($plan, 'before'), $plan['kept'], $until)) {
+        if ((new Files($server))->converge(Files::set($plan, 'after'), isset($plan['aside']) ? [] : Files::set($plan, 'before'), $plan['kept'], $until)) {
             $this->finish('done', $plan);
         } else {
             $this->later();
@@ -230,14 +230,17 @@ final class ApplyPlan implements ShouldQueue
 
             return;
         }
-        // Files that were set aside come back with their folders and must not be downloaded again.
-        if (!(new Files($server))->converge(isset($plan['aside']) ? [] : Files::set($plan, 'before'), Files::set($plan, 'after'), $plan['kept'], $until)) {
+        [$before, $after] = [Files::set($plan, 'before'), Files::set($plan, 'after')];
+        if (isset($plan['aside'])) {
+            // Files that were set aside come back with their folders and must not be downloaded again.
+            // In a folder that was never moved or is already back, a path of the pack is a file of the owner.
+            $own = array_diff($plan['aside']['folders'], RuntimeSwitch::moved($server, $plan['aside']));
+            [$before, $after] = [[], array_filter($after, fn ($path) => !in_array(explode('/', $path)[0], $own, true), ARRAY_FILTER_USE_KEY)];
+        }
+        if (!(new Files($server))->converge($before, $after, $plan['kept'], $until)) {
             $this->later();
 
             return;
-        }
-        if (isset($plan['aside'])) {
-            RuntimeSwitch::takeBack($server, $plan['aside']);
         }
         if (isset($plan['started'])) {
             $plan['resumed'] = time();
@@ -264,6 +267,10 @@ final class ApplyPlan implements ShouldQueue
     {
         $server = Server::where('uuid', $plan['server'])->firstOrFail();
         if (RuntimeSwitch::finished($server, $plan['previous'])) {
+            // Not earlier: a world must never lie next to software that would change it.
+            if (isset($plan['aside'])) {
+                RuntimeSwitch::takeBack($server, $plan['aside']);
+            }
             $this->finish('reverted', $plan);
         } elseif ($plan['resumed'] < time() - 1200) {
             throw new RuntimeException('Installation timed out');

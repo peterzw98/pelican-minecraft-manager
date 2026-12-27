@@ -120,7 +120,8 @@ final class Files
             $item = $this->item($path);
             if (self::editable($path, $file)) {
                 $known = $item === null ? $old === null
-                    : ($old && $this->matches($path, $item, $old)) || ($new && isset($new['hash']) && $this->matches($path, $item, $new));
+                    // A file that was there before the pack belongs to the owner, even if the pack brings the same one.
+                    : $old && ($this->matches($path, $item, $old) || ($new && isset($new['hash']) && $this->matches($path, $item, $new)));
                 if (!$known) {
                     $kept[] = (string) $path;
                 }

@@ -17,6 +17,8 @@ final class LoaderProfiles
         'quilt' => ['name' => 'Quilt', 'game' => 'MC_VERSION', 'build' => null, 'folder' => 'mods', 'catalog' => 'quilt', 'pack' => 'quilt-loader'],
         'forge' => ['name' => 'Forge', 'game' => 'MC_VERSION', 'build' => 'FORGE_VERSION', 'folder' => 'mods', 'catalog' => 'forge', 'pack' => 'forge'],
         'neoforge' => ['name' => 'NeoForge', 'game' => 'MC_VERSION', 'build' => 'NEOFORGE_VERSION', 'folder' => 'mods', 'catalog' => 'neoforge', 'pack' => 'neoforge'],
+        // Other eggs, for example of FTB: they install and update the server themselves, so only the pages for every Minecraft server apply.
+        'misc' => ['name' => null, 'game' => null, 'build' => null, 'folder' => null, 'catalog' => null, 'switch' => false],
     ];
 
     public static function kind(Server $server): ?string
@@ -32,7 +34,7 @@ final class LoaderProfiles
 
     public static function name(Server $server): string
     {
-        return self::KINDS[self::kind($server)]['name'];
+        return self::KINDS[self::kind($server)]['name'] ?? $server->egg->name;
     }
 
     /** Folder the server loads its plugins or mods from. */
@@ -101,7 +103,7 @@ final class LoaderProfiles
             // The install scripts prefer a fixed loader build over the Minecraft version.
             $kind === 'forge' && $build !== '' => explode('-', $build)[0],
             $kind === 'neoforge' && $build !== '' => Versions::neoforgeGame($build),
-            default => trim($vars[self::KINDS[$kind]['game']] ?? ''),
+            default => trim($vars[self::KINDS[$kind]['game'] ?? ''] ?? ''),
         };
 
         return self::valid($game) ? $game : null;

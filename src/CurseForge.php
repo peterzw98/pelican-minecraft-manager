@@ -60,21 +60,17 @@ final class CurseForge
      */
     public function search(string $query, ?string $game, string|array $loader, string $type, int $page = 1, int $limit = 20): array
     {
+        $wanted = array_values(array_intersect_key(self::LOADERS, array_flip((array) $loader)));
         // CurseForge refuses results beyond 10000.
-        $wanted = array_intersect_key(self::LOADERS, array_flip((array) $loader));
         $index = min(10000 - $limit, (max(1, $page) - 1) * $limit);
         $data = $this->get('mods/search', array_filter([
             'gameId' => 432, 'classId' => self::CLASSES[$type], 'searchFilter' => $query, 'gameVersion' => $game,
-            'modLoaderType' => count($wanted) === 1 ? reset($wanted) : null, 'sortField' => 2, 'sortOrder' => 'desc', 'pageSize' => $limit, 'index' => $index,
+            'modLoaderType' => count($wanted) === 1 ? $wanted[0] : null, 'modLoaderTypes' => count($wanted) > 1 ? json_encode($wanted) : null,
+            'sortField' => 2, 'sortOrder' => 'desc', 'pageSize' => $limit, 'index' => $index,
         ], fn ($value) => $value !== null && $value !== ''));
         $items = [];
         foreach ($data['data'] as $mod) {
             $files = (array) ($mod['latestFiles'] ?? []);
-            // The search takes only one loader, so packs for software without an egg are left out here.
-            $loaders = array_filter(array_column((array) ($mod['latestFilesIndexes'] ?? []), 'modLoader'));
-            if (is_array($loader) && $loaders && !array_intersect($loaders, $wanted)) {
-                continue;
-            }
             if (!is_int($mod['id'] ?? null) || !is_string($mod['name'] ?? null)
                 || ($files && !array_filter($files, fn ($file) => !self::clientOnly($file)))) {
                 continue;
@@ -126,7 +122,7 @@ final class CurseForge
             throw new Problem('project_type');
         }
         if (($project['allowModDistribution'] ?? null) === false) {
-            throw self::forbidden($project['name']);
+            throw $type === 'modpack' ? new Problem('pack_closed', ['name' => $project['name']]) : self::forbidden($project['name']);
         }
 
         return $project;
@@ -135,9 +131,17 @@ final class CurseForge
     /** Releases of a modpack with their server pack, if there is one. Older files do not name their loader, which the manifest does later. */
     public function packs(string $id, array $kinds): array
     {
-        $files = $this->get('mods/'.self::number($id).'/files', ['pageSize' => 50])['data'];
+        $list = fn (array $filter) => array_map(fn ($file) => ['server' => ($file['serverPackFileId'] ?? 0) > 0 ? 'cf-'.$file['serverPackFileId'] : null] + self::describe($file, $id, $kinds),
+            array_values($this->get('mods/'.self::number($id).'/files', $filter + ['pageSize' => 50])['data']));
+        $files = $list([]);
+        // The newest files may all be for other software.
+        if (count($files) === 50 && !array_filter($files, fn ($file) => $file['version_type'] === 'release' && array_intersect($kinds, $file['loaders']))) {
+            foreach ($kinds as $kind) {
+                $files = [...$files, ...$list(['modLoaderType' => self::LOADERS[$kind]])];
+            }
+        }
 
-        return array_map(fn ($file) => ['server' => ($file['serverPackFileId'] ?? 0) > 0 ? 'cf-'.$file['serverPackFileId'] : null] + self::describe($file, $id, $kinds), array_values($files));
+        return $files;
     }
 
     /**
@@ -215,7 +219,7 @@ final class CurseForge
     {
         $file = $release['files'][0];
         if ($file['url'] === null) {
-            throw self::forbidden($release['version_number']);
+            throw new Problem('pack_closed', ['name' => $release['version_number']]);
         }
         if (!preg_match(self::address('zip'), $file['url']) || !is_int($file['size']) || $file['size'] < 100 || $file['size'] > Plan::MAX_TOTAL
             || !preg_match('/\A[a-f0-9]{40}\z/', $file['hashes']['sha1'])) {

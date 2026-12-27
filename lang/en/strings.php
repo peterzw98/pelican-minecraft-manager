@@ -4,7 +4,8 @@ return [
     'plugins' => 'Plugins',
     'mods' => 'Mods',
     'modpacks' => 'Modpacks',
-    'pack_switch' => 'This server runs :software, which cannot load mods. A modpack changes it to the matching software and starts with a new world. The previous worlds and plugins are kept in a folder of their own.',
+    'pack_switch' => 'This server runs :software, which cannot load mods. A modpack changes it to the matching software and starts with a new world. The previous worlds, plugins and your own folders are kept together in one folder.',
+    'pack_switch_denied' => 'This server runs :software. A modpack would change the software, and you lack the permission to change the server software.',
     'minecraft_version' => 'Minecraft version',
     'last_change' => 'Last change',
     'unknown' => 'Unknown',
@@ -138,6 +139,7 @@ return [
         'software' => ':old → :new',
         'java' => 'Java image :image',
         'files_removed' => ':count files will be removed',
+        'software_stays' => 'The server stays on :software. If the modpack changed the software, the earlier worlds and plugins are still in a folder whose name starts with old-.',
     ],
 
     'states' => [
@@ -274,7 +276,9 @@ return [
     ],
     'config' => [
         'eggs' => 'Eggs',
-        'eggs_help' => 'Choose the matching egg for each software. Only servers with one of these eggs get the pages of this plugin, and only this software is offered for switching, except for Spigot. The list contains eggs with the tag “minecraft”.',
+        'eggs_help' => 'Choose the matching egg for each software. Only servers with one of these eggs get the pages of this plugin, and only this software is offered for switching, except for Spigot and other servers. The list contains eggs with the tag “minecraft”.',
+        'misc' => 'Other Minecraft servers',
+        'misc_help' => 'For example FTB or Technic. These servers get the overview, menu, players and game settings, but no plugins, mods, modpacks or server software.',
         'egg_twice' => 'This egg is also selected for :name. Each egg may only be used for one software.',
         'curseforge_key' => 'CurseForge API key',
         'curseforge_key_help' => 'Optional, from console.curseforge.com. Leave empty to remove it.',
@@ -285,7 +289,7 @@ return [
     'permissions' => [
         'minecraft_title' => 'Minecraft',
         'minecraft_desc' => 'Permissions for the Minecraft Manager.',
-        'minecraft_content' => 'Allows managing plugins, mods and modpacks. Also requires all file permissions except SFTP and archive, and reading and creating backups.',
+        'minecraft_content' => 'Allows managing plugins, mods and modpacks. Also requires all file permissions except SFTP and archive, and reading and creating backups. If a modpack changes the software or version, the software permission is needed too.',
         'minecraft_software' => 'Allows changing the software and Minecraft version. Also requires the permissions for content, startup, Docker image and reinstall.',
         'minecraft_settings' => 'Allows changing game settings. Also requires reading and updating files.',
         'minecraft_players' => 'Allows managing players. Also requires access to the console.',

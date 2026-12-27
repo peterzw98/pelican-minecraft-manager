@@ -132,8 +132,8 @@ abstract class CatalogPage extends ManagerPage implements HasTable
         return LoaderProfiles::game($this->server());
     }
 
-    /** @return string|string[] */
-    protected function loader(): string|array
+    /** @return string|string[]|null */
+    protected function loader(): string|array|null
     {
         return LoaderProfiles::catalog($this->server());
     }

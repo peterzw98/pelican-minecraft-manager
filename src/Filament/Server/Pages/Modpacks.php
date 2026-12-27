@@ -32,10 +32,19 @@ class Modpacks extends CatalogPage
 
     public function getSubheading(): ?string
     {
-        $kind = LoaderProfiles::kind($this->server());
+        return parent::getSubheading() ?? ($this->switches()
+            ? trans('minecraft-manager::strings.'.($this->installable() ? 'pack_switch' : 'pack_switch_denied'), ['software' => LoaderProfiles::name($this->server())]) : null);
+    }
 
-        return parent::getSubheading() ?? (LoaderProfiles::packs($this->server()) === [$kind] ? null
-            : trans('minecraft-manager::strings.pack_switch', ['software' => LoaderProfiles::KINDS[$kind]['name']]));
+    /** Whether a pack changes the software of this server. */
+    private function switches(): bool
+    {
+        return LoaderProfiles::packs($this->server()) !== [LoaderProfiles::kind($this->server())];
+    }
+
+    private function installable(): bool
+    {
+        return !$this->switches() || Operations::permitted($this->server(), auth()->user(), software: true);
     }
 
     protected function loader(): array
@@ -59,7 +68,7 @@ class Modpacks extends CatalogPage
             $this->changeAction('install', fn (array $record) => $this->plan($record['id']))
                 ->icon(TablerIcon::Download)
                 ->color('success')
-                ->visible(fn () => $this->activeTab !== 'installed' && $this->pack() === null),
+                ->visible(fn () => $this->activeTab !== 'installed' && $this->pack() === null && $this->installable()),
             $this->changeAction('update', fn () => $this->plan($this->pack()['id']))
                 ->icon(TablerIcon::Refresh)
                 ->color('warning')
@@ -73,7 +82,8 @@ class Modpacks extends CatalogPage
 
     private function pack(): ?array
     {
-        return Operations::loaderPack($this->server()->uuid);
+        // A pack from before the software was changed elsewhere cannot run anymore.
+        return $this->switches() ? null : Operations::loaderPack($this->server()->uuid);
     }
 
     private function plan(string $id, bool $remove = false): array

@@ -4,7 +4,8 @@ return [
     'plugins' => 'Plugins',
     'mods' => 'Mods',
     'modpacks' => 'Modpacks',
-    'pack_switch' => 'Dieser Server läuft mit :software und kann selbst keine Mods laden. Ein Modpack stellt ihn auf die passende Software um und beginnt mit einer neuen Welt. Die bisherigen Welten und Plugins bleiben in einem eigenen Ordner erhalten.',
+    'pack_switch' => 'Dieser Server läuft mit :software und kann selbst keine Mods laden. Ein Modpack stellt ihn auf die passende Software um und beginnt mit einer neuen Welt. Die bisherigen Welten, Plugins und eigenen Ordner bleiben in einem gemeinsamen Ordner erhalten.',
+    'pack_switch_denied' => 'Dieser Server läuft mit :software. Ein Modpack würde die Software wechseln. Dafür fehlt dir das Recht, die Server-Software zu ändern.',
     'minecraft_version' => 'Minecraft-Version',
     'last_change' => 'Letzte Änderung',
     'unknown' => 'Unbekannt',
@@ -138,6 +139,7 @@ return [
         'software' => ':old → :new',
         'java' => 'Java-Image :image',
         'files_removed' => ':count Dateien werden gelöscht',
+        'software_stays' => 'Der Server bleibt bei :software. Hat das Modpack die Software gewechselt, liegen die früheren Welten und Plugins weiter in einem Ordner, dessen Name mit old- beginnt.',
     ],
 
     'states' => [
@@ -274,7 +276,9 @@ return [
     ],
     'config' => [
         'eggs' => 'Eggs',
-        'eggs_help' => 'Wähle zu jeder Software das passende Egg. Nur Server mit einem dieser Eggs bekommen die Seiten des Plugins, und nur zu diesen Programmen lässt sich wechseln, außer zu Spigot. Zur Auswahl stehen Eggs mit dem Tag „minecraft“.',
+        'eggs_help' => 'Wähle zu jeder Software das passende Egg. Nur Server mit einem dieser Eggs bekommen die Seiten des Plugins, und nur zu diesen Programmen lässt sich wechseln, außer zu Spigot und sonstigen Servern. Zur Auswahl stehen Eggs mit dem Tag „minecraft“.',
+        'misc' => 'Sonstige Minecraft-Server',
+        'misc_help' => 'Zum Beispiel FTB oder Technic. Diese Server bekommen Übersicht, Menü, Spieler und Spieleinstellungen, aber keine Plugins, Mods, Modpacks und keine Server-Software.',
         'egg_twice' => 'Dieses Egg ist auch bei :name ausgewählt. Jedes Egg darf nur bei einer Software stehen.',
         'curseforge_key' => 'CurseForge-API-Schlüssel',
         'curseforge_key_help' => 'Optional, von console.curseforge.com. Leer lassen, um ihn zu entfernen.',
@@ -285,7 +289,7 @@ return [
     'permissions' => [
         'minecraft_title' => 'Minecraft',
         'minecraft_desc' => 'Berechtigungen für den Minecraft Manager.',
-        'minecraft_content' => 'Erlaubt Plugins, Mods und Modpacks zu verwalten. Benötigt zusätzlich alle Dateirechte außer SFTP und Archiv sowie Backups lesen und erstellen.',
+        'minecraft_content' => 'Erlaubt Plugins, Mods und Modpacks zu verwalten. Benötigt zusätzlich alle Dateirechte außer SFTP und Archiv sowie Backups lesen und erstellen. Wechselt ein Modpack die Software oder Version, ist auch das Recht für Software nötig.',
         'minecraft_software' => 'Erlaubt Software und Minecraft-Version zu ändern. Benötigt zusätzlich die Rechte für Inhalte, Startparameter, Docker-Image und Neuinstallation.',
         'minecraft_settings' => 'Erlaubt Spieleinstellungen zu ändern. Benötigt zusätzlich Dateien lesen und bearbeiten.',
         'minecraft_players' => 'Erlaubt Spieler zu verwalten. Benötigt zusätzlich den Zugriff auf die Konsole.',

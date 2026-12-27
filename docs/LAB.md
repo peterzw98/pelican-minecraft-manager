@@ -213,3 +213,20 @@ Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto.
 Dabei gefunden und behoben: Die automatische Aktualisierung erneuerte nur den obersten Kasten der Übersicht.
 
 Nicht geprüft: Namen, Köpfe und Anmeldezeit mit echten Spielern, ein laufender Spigot-Server und das Menü eines anderen Spiels im Browser. Die Ansicht von Unterbenutzern ist nur durch die automatischen Tests abgedeckt.
+
+## Ergänzung nach 1.0.7: Modpacks auf Paper und sonstige Eggs
+
+Geprüft am 27.12.2026 in der Test-VM, zusätzlich durch vier unabhängige Prüfungen (Datensicherheit, Kataloge, Oberfläche, Code).
+
+| Ablauf | Ergebnis |
+|---|---|
+| Fabric-Pack auf Paper 1.21.8 mit Welt und Plugins | Server läuft danach mit Fabric 26.3 und neuer Welt. Alte Ordner unverändert in `old-paper-…`. |
+| Weg zurück zu Paper laut README | Welt und Plugins haben dieselben Prüfsummen wie vorher. |
+| Installationsskript absichtlich defekt | Alte Software und alle Ordner kommen unverändert zurück, auch `server` und eine Mod mit dem Namen einer Pack-Datei. |
+| Forge-Pack von CurseForge auf Paper | 67 Dateien stimmen in Pfad und Prüfsumme. |
+| Vorschau von 82 Packs aus beiden Katalogen | Software, Version, Build und Java-Image schlüssig, Ablehnungen begründet. |
+| FTB-Egg unter „Sonstige Minecraft-Server“ | Übersicht, Menü, Spieler und Spieleinstellungen erscheinen, Plugins, Mods, Modpacks und Server-Software nicht. |
+
+Dabei gefunden und behoben: Beim Zurücksetzen konnten ein eigener Ordner `server` und Dateien mit dem Namen einer Pack-Datei verloren gehen. Verknüpfte Welten blieben aktiv. Packs wurden abgelehnt, obwohl es sie für andere Software gab. Das Menü blieb nach dem Wechsel veraltet.
+
+Nicht geprüft: Purpur und Vanilla als Ausgangspunkt in der VM, NeoForge- und Quilt-Packs von Paper aus nur als Vorschau, ein installierter und laufender FTB-Server.

@@ -5,6 +5,7 @@ namespace MinecraftManager\Filament\Server\Pages;
 use App\Enums\TablerIcon;
 use App\Filament\Server\Pages\Startup;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -20,6 +21,11 @@ class Software extends ManagerPage
     protected static ?string $slug = 'software';
 
     protected static ?int $navigationSort = 32;
+
+    public static function canAccess(): bool
+    {
+        return parent::canAccess() && LoaderProfiles::kind(Filament::getTenant()) !== 'misc';
+    }
 
     public static function getNavigationLabel(): string
     {

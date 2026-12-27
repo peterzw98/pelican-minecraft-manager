@@ -146,19 +146,24 @@ try {
     $wings = new class extends DaemonFileRepository {
         public array $tree = [];
         public bool $failing = false;
+        public bool $stuck = false;
+        public array $links = [];
         public function getHttpClient(array $headers = []): Illuminate\Http\Client\PendingRequest { return Http::baseUrl('http://wings.test'); }
         private function ok(): Illuminate\Http\Client\Response { return new Illuminate\Http\Client\Response(new GuzzleHttp\Psr7\Response(204)); }
         public function getDirectory(string $path): array
         {
             $path = trim($path, '/');
             $names = array_filter(array_keys($this->tree), fn ($entry) => (dirname($entry) === '.' ? '' : dirname($entry)) === $path);
-            return array_map(fn ($entry) => ['name'=>basename($entry), 'directory'=>$this->tree[$entry] === null, 'file'=>$this->tree[$entry] !== null, 'symlink'=>false, 'size'=>5, 'mime'=>'x'], array_values($names));
+            return array_map(fn ($entry) => ['name'=>basename($entry), 'directory'=>$this->tree[$entry] === null, 'file'=>$this->tree[$entry] !== null, 'symlink'=>in_array($entry, $this->links, true), 'size'=>5, 'mime'=>str_ends_with($entry, '.jar') ? 'application/java-archive' : 'x'], array_values($names));
         }
         public function getContent(string $path, ?int $notLargerThan = null): string { return $this->tree[trim($path, '/')]; }
         public function putContent(string $path, string $content): Illuminate\Http\Client\Response { $this->tree[trim($path, '/')] = $content; return $this->ok(); }
         public function createDirectory(string $name, string $path): Illuminate\Http\Client\Response { $this->tree[$name] = null; return $this->ok(); }
         public function renameFiles(?string $root, array $files): Illuminate\Http\Client\Response
         {
+            if ($this->stuck) {
+                throw new RuntimeException('Wings gone');
+            }
             foreach ($files as ['from'=>$from, 'to'=>$to]) {
                 check(array_key_exists($from, $this->tree) && !array_key_exists($to, $this->tree), "move $from to $to");
                 foreach ($this->tree as $path => $content) {
@@ -402,6 +407,8 @@ try {
     check(file_get_contents(Download::file($entry, microtime(true) + 5)) === '0123456789', 'download through the redirect');
     check($sent('edge.forgecdn.net')[0]->header('x-api-key') === ['test-key'] && !$sent('mediafilez.forgecdn.net')[0]->hasHeader('x-api-key'), 'key stays off the file server');
     unlink(Download::path($entry));
+    (new CurseForge)->search('', null, ['fabric', 'quilt'], 'modpack');
+    check(Http::recorded(fn ($request) => str_contains(urldecode($request->url()), 'modLoaderTypes=[4,5]'))->isNotEmpty(), 'several loaders in one search');
     try {
         Download::file(['hash'=>str_repeat('b', 40)] + $entry, microtime(true) + 5);
         throw new LogicException('Expected checksum');
@@ -681,6 +688,24 @@ try {
         }
         check($key === 'software_spigot', 'no change from or to Spigot');
     }
+    // Other eggs, for example FTB: only the pages for every Minecraft server
+    config(['minecraft-manager.eggs.spigot'=>[], 'minecraft-manager.eggs.misc'=>['paper-test'], 'minecraft-manager.eggs.forge'=>['f']]);
+    $eggName = $server->egg->name;
+    $server->egg->name = 'FTB Server';
+    check(MinecraftManager\Filament\Server\Pages\Overview::canAccess() && MinecraftManager\Filament\Server\Pages\Players::canAccess() && MinecraftManager\Filament\Server\Pages\GameSettings::canAccess() && !Plugins::canAccess() && !Mods::canAccess() && !Modpacks::canAccess() && !Software::canAccess(), 'other eggs get the design without plugins, mods, packs and software');
+    check(MinecraftManager\LoaderProfiles::name($server) === 'FTB Server' && MinecraftManager\LoaderProfiles::game($server) === null && !isset(MinecraftManager\LoaderProfiles::targets()['misc']), 'the egg gives the name, no switch to it');
+    $html = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class)->call('load')->html();
+    check(str_contains($html, 'FTB Server') && !str_contains($html, Plugins::getUrl()) && !str_contains($html, Software::getUrl()), 'overview of another egg');
+    foreach ([Software::class, Plugins::class, Mods::class, Modpacks::class] as $page) {
+        $target = (fn () => $this->lastState->getResponse()->headers->get('Location'))->call(Livewire::test($page));
+        check($target === MinecraftManager\Filament\Server\Pages\Overview::getUrl(), "$page does not apply and leads to the overview");
+    }
+    config(['minecraft-manager.eggs.misc'=>[], 'minecraft-manager.eggs.paper'=>['paper-test']]);
+    $page = Livewire::test(Plugins::class);
+    config(['minecraft-manager.eggs.misc'=>['paper-test'], 'minecraft-manager.eggs.paper'=>[]]);
+    check(($page->call('$refresh')->effects['redirect'] ?? null) === MinecraftManager\Filament\Server\Pages\Overview::getUrl(), 'an open page leaves too');
+    $server->egg->name = $eggName;
+    config(['minecraft-manager.eggs.misc'=>[], 'minecraft-manager.eggs.forge'=>[]]);
     $server->setRelation('variables', $variables)->setRelation('subusers', collect())->setRelation('allocation', null);
     config(['minecraft-manager.eggs.spigot'=>[], 'minecraft-manager.eggs.paper'=>['paper-test']]);
 
@@ -770,7 +795,9 @@ try {
     check(isset($options[$eggs['Paper A']], $options[$eggs['Forge']]) && !isset($options[$eggs['Rust']]), 'only minecraft eggs offered');
     $choose(['paper' => [$eggs['Paper A'], $eggs['Paper B']], 'forge' => [$eggs['Forge']]]);
     check($stored()['MM_PAPER_EGGS'] === $eggs['Paper A'].','.$eggs['Paper B'] && $stored()['MM_FORGE_EGG'] === $eggs['Forge'] && $stored()['MM_QUILT_EGG'] === '', 'eggs saved');
-    $choose(['spigot' => [$eggs['Paper A']], 'paper' => []]);
+    $choose(['misc' => [$eggs['Paper B']], 'paper' => []]);
+    check($stored()['MM_MISC_EGGS'] === $eggs['Paper B'] && $refuses(['misc' => [$eggs['Forge']], 'forge' => [$eggs['Forge']]]), 'other eggs saved');
+    $choose(['spigot' => [$eggs['Paper A']], 'misc' => []]);
     check($stored()['MM_SPIGOT_EGG'] === $eggs['Paper A'], 'Spigot egg saved');
     check($refuses(['paper' => [$eggs['Paper A']], 'forge' => [$eggs['Paper A']]]), 'one egg for two kinds of software refused');
     check($refuses(['paper' => [$eggs['Rust']]]) && $refuses(['paper' => ["x\nAPP_KEY=y"]]), 'other values refused');
@@ -785,6 +812,7 @@ try {
     App\Helpers\ProcessEnv::capture([]);
     DB::table('eggs')->whereIn('uuid', $eggs)->delete();
     $envBefore === null ? unlink($envFile) : file_put_contents($envFile, $envBefore);
+    require __DIR__.'/apply.php';
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n".$e->getFile().':'.$e->getLine()."\n".substr($e->getTraceAsString(), 0, 900)."\n");

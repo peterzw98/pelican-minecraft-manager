@@ -86,6 +86,9 @@ final class LoaderPack
         if (!LoaderProfiles::valid($game) || !is_string($loader)) {
             throw new Problem('manifest');
         }
+        if (str_starts_with($loader, "$kind-") && !preg_match('/-\d[\d.]*\z/', $loader)) {
+            throw new Problem('software_build', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'build' => substr($loader, strlen($kind) + 1), 'game' => $game]);
+        }
         if (!preg_match('/\A([a-z]+)-(\d[\d.]*)\z/', $loader, $match) || $match[1] !== $kind || !isset(LoaderProfiles::KINDS[$kind]['pack'])) {
             throw new Problem('pack_software', ['needs' => "$loader, minecraft $game"]);
         }
@@ -227,52 +230,75 @@ final class LoaderPack
         }
         $current = LoaderProfiles::kind($server);
         // Another kind of software starts with a new world. What the server had is set aside.
-        $aside = $kinds === [$current] ? null : ['folder' => "old-$current-".now()->format('Ymd-His'), 'folders' => RuntimeSwitch::leftovers($server)];
+        $aside = null;
+        if ($kinds !== [$current]) {
+            if (!Operations::permitted($server, $user, software: true)) {
+                throw new Problem('permission');
+            }
+            // A failed change would install the newest version, which converts the old world for good.
+            if ($plan['game'] === null && ($world = RuntimeSwitch::world($server, '0')) !== null) {
+                throw new Problem('world_latest', ['world' => $world === '0' ? '?' : $world]);
+            }
+            $aside = ['folder' => "old-$current-".now()->format('Ymd-His'), 'folders' => RuntimeSwitch::leftovers($server)];
+        }
         $before = $after = Operations::inventory($server->uuid);
         $loaderBefore = Operations::loaderPack($server->uuid);
         $loaderAfter = $runtime = null;
-        if ($remove && !$loaderBefore) {
+        // A pack from before the software was changed elsewhere is set aside like everything else.
+        $installed = $aside ? null : $loaderBefore;
+        if ($remove && !$installed) {
             throw new Problem('pack_none');
         }
-        if ($aside && ($remove || $loaderBefore)) {
-            throw new Problem('pack_version');
-        }
         if (!$remove) {
-            if (!Plan::validId($reference) || ($loaderBefore && $loaderBefore['id'] !== $reference)) {
+            if (!Plan::validId($reference) || ($installed && $installed['id'] !== $reference)) {
                 throw new Problem('pack_other');
             }
             $world = $aside ? null : RuntimeSwitch::world($server, $plan['game']);
-            $pick = function (array $releases) use ($reference, $kinds, $plan, $world, $loaderBefore): array {
+            $release = null;
+            $pick = function (array $releases) use ($reference, &$kinds, $plan, $world, $installed, &$release): array {
                 $release = self::release($releases, $reference, $kinds, $plan['game'], $world);
                 if (!$release) {
                     throw new Problem($world === null ? 'pack_release' : 'pack_release_world', ['world' => $world]);
                 }
-                if (($loaderBefore['version'] ?? null) === $release['id']) {
+                if (($installed['version'] ?? null) === $release['id']) {
                     throw new Problem('pack_current');
                 }
 
                 return $release;
             };
-            $loaderAfter = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kinds, $pick) : self::fromModrinth($reference, $kinds, $pick);
-            ['kind' => $kind, 'game' => $game, 'build' => $build] = $loaderAfter;
-            unset($loaderAfter['kind'], $loaderAfter['game'], $loaderAfter['build']);
-            if (!LoaderProfiles::KINDS[$kind]['build']) {
-                if (version_compare($build, Versions::quiltLoader(), '>')) {
-                    throw new Problem('pack_software', ['needs' => "$kind $build"]);
+            $first = null;
+            while (true) {
+                try {
+                    $loaderAfter = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kinds, $pick) : self::fromModrinth($reference, $kinds, $pick);
+                    ['kind' => $kind, 'game' => $game, 'build' => $build] = $loaderAfter;
+                    unset($loaderAfter['kind'], $loaderAfter['game'], $loaderAfter['build']);
+                    if (!LoaderProfiles::KINDS[$kind]['build']) {
+                        if (version_compare($build, Versions::quiltLoader(), '>')) {
+                            throw new Problem('software_build', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'build' => $build, 'game' => $game]);
+                        }
+                        // An installed loader may be older than the pack needs, and only a new installation updates it.
+                        $build = null;
+                    }
+                    if ($aside || $game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
+                        $build ??= '';
+                        $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build, (bool) $aside);
+                        if (!Operations::permitted($server, $user, software: true)) {
+                            throw new Problem('permission');
+                        }
+                        $after = $aside ? [] : ($game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind));
+                        Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'], true);
+                    }
+                    break;
+                } catch (Problem $e) {
+                    $first ??= $e;
+                    // The pack may also exist for other software this server can get.
+                    $kinds = array_values(array_diff($kinds, $release['loaders'] ?? $kinds));
+                    if (!$kinds || !in_array($e->data()['key'], ['pack_software', 'software_game', 'software_build', 'pack_source'], true)) {
+                        throw $first;
+                    }
                 }
-                // An installed loader may be older than the pack needs, and only a new installation updates it.
-                $build = null;
             }
-            if ($aside || $game !== $plan['game'] || $build !== LoaderProfiles::version($server)) {
-                $build ??= '';
-                $runtime = RuntimeSwitch::runtime($server, $kind, $game, $build, (bool) $aside);
-                if (!Operations::permitted($server, $user, software: true)) {
-                    throw new Problem('permission');
-                }
-                $after = $aside ? [] : ($game === $plan['game'] ? $before : Operations::migrate($before, $game, $kind));
-                Java::check($after, $runtime['image'], LoaderProfiles::KINDS[$kind]['catalog'], true);
-            }
-            Operations::checkSpace($server, array_sum(array_column($loaderAfter['files'], 'size')) - array_sum(array_column($loaderBefore['files'] ?? [], 'size')));
+            Operations::checkSpace($server, array_sum(array_column($loaderAfter['files'], 'size')) - array_sum(array_column($installed['files'] ?? [], 'size')));
         }
         if (!$aside) {
             self::rejectDuplicates($server, $after, $loaderBefore, $loaderAfter);

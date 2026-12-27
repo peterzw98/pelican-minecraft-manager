@@ -1,7 +1,7 @@
 <?php
 
 $variables = ['paper' => 'MM_PAPER_EGGS', 'purpur' => 'MM_PURPUR_EGG', 'spigot' => 'MM_SPIGOT_EGG', 'vanilla' => 'MM_VANILLA_EGG', 'fabric' => 'MM_FABRIC_EGG',
-    'quilt' => 'MM_QUILT_EGG', 'forge' => 'MM_FORGE_EGG', 'neoforge' => 'MM_NEOFORGE_EGG'];
+    'quilt' => 'MM_QUILT_EGG', 'forge' => 'MM_FORGE_EGG', 'neoforge' => 'MM_NEOFORGE_EGG', 'misc' => 'MM_MISC_EGGS'];
 $eggs = [];
 foreach ($variables as $kind => $variable) {
     $eggs[$kind] = array_values(array_filter(array_map('trim', explode(',', (string) env($variable, '')))));

@@ -48,18 +48,19 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
     {
         $eggs = $this->eggs();
         $selects = [];
+        $name = fn (string $kind) => LoaderProfiles::KINDS[$kind]['name'] ?? trans('minecraft-manager::strings.config.misc');
         foreach (config('minecraft-manager.egg_variables') as $kind => $variable) {
             $locked = $this->locked($variable);
             $selects[] = Select::make("eggs.$kind")
-                ->label(LoaderProfiles::KINDS[$kind]['name'])
-                ->helperText($locked ? trans('minecraft-manager::strings.config.locked') : null)
+                ->label($name($kind))
+                ->helperText($locked ? trans('minecraft-manager::strings.config.locked') : ($kind === 'misc' ? trans('minecraft-manager::strings.config.misc_help') : null))
                 ->options($eggs)
                 ->multiple()
                 ->searchable()
-                ->rule(fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get, $kind) {
-                    foreach (LoaderProfiles::KINDS as $other => $profile) {
+                ->rule(fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get, $kind, $name) {
+                    foreach (array_keys(LoaderProfiles::KINDS) as $other) {
                         if ($other !== $kind && array_intersect((array) $value, $get("eggs.$other") ?? [])) {
-                            $fail(trans('minecraft-manager::strings.config.egg_twice', ['name' => $profile['name']]));
+                            $fail(trans('minecraft-manager::strings.config.egg_twice', ['name' => $name($other)]));
                         }
                     }
                 })

@@ -20,7 +20,7 @@ use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\{ImageColumn, TextColumn};
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
@@ -122,7 +122,11 @@ class Players extends ManagerPage implements HasTable
             ...array_filter(['operator', 'whitelisted', 'banned'], fn ($state) => $player[$state]),
         ]], $players);
 
-        return new LengthAwarePaginator(array_slice($players, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true), count($players), self::PER_PAGE, $page);
+        $shown = array_slice($players, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
+        $heads = rescue(fn () => Roster::heads(array_column($shown, 'uuid')), []);
+
+        return new LengthAwarePaginator(array_map(fn (array $player) => $player + ['head' => $heads[$player['uuid']] ?? null], $shown),
+            count($players), self::PER_PAGE, $page);
     }
 
     public function table(Table $table): Table
@@ -131,6 +135,7 @@ class Players extends ManagerPage implements HasTable
             ->records(fn (?string $search, int $page) => $this->entries($search, $page))
             ->paginated([self::PER_PAGE])
             ->columns([
+                ImageColumn::make('head')->label('')->imageSize(32)->square(),
                 TextColumn::make('name')
                     ->label(trans('minecraft-manager::strings.columns.title'))
                     ->searchable()
@@ -196,6 +201,10 @@ class Players extends ManagerPage implements HasTable
                     $sections[] = TextEntry::make("items_$group")->label($text("items.$group"))->badge()->color('gray')
                         ->state(array_map(fn (array $item) => $item['count'].'× '.str_replace('minecraft:', '', $item['id']), $items));
                 }
+
+                $visits = $record['name'] === null ? [] : rescue(fn () => Roster::visits($this->server(), $record['name']), []);
+                $sections[] = TextEntry::make('visits')->label($text('visits'))->placeholder($text('no_visits'))->listWithLineBreaks()
+                    ->state(array_map(fn (array $visit) => $visit['date'].'  '.$visit['joined'].' – '.($visit['left'] ?? '?'), $visits));
 
                 return $sections;
             });

@@ -260,3 +260,24 @@ check(!$safe($archive(['link'], 0120777)), 'symbolic link in archive');
 $good = $archive(['level.dat']);
 check(!$safe($good.'x') && !$safe('x'.$good) && !$safe(substr($good, 0, -1)) && !$safe(''), 'damaged or padded archive');
 check(MinecraftManager\Download::algorithm(str_repeat('a', 64)) === 'sha256' && Plan::validId('hg-31') && !Plan::validId('hg-0'), 'Hangar ids and checksums');
+$visits = Players::sessions([
+    ['2026-12-26', "[23:50:01] [Server thread/INFO]: Notch joined the game\n[23:51:00] [Server thread/INFO]: Stopping server\n"],
+    ['2026-12-27', "[08:00:01] [Server thread/INFO]: Notch joined the game\r\n[08:01:00] [Server thread/INFO]: <jeb_> Notch left the game\n[08:02:00] [Server thread/INFO]: Notch2 left the game\n"
+        ."[08:03:00] [Server thread/INFO]: [jeb_: Notch left the game]\n[08:10:59] [Server thread/INFO]: Notch left the game\n"
+        ."[27Dec2026 09:00:00.123] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Notch joined the game\n"],
+], 'Notch');
+check($visits === [['date'=>'2026-12-27', 'joined'=>'09:00', 'left'=>null], ['date'=>'2026-12-27', 'joined'=>'08:00', 'left'=>'08:10'],
+    ['date'=>'2026-12-26', 'joined'=>'23:50', 'left'=>null]], 'visits from the log');
+$skin = function (int $width, int $height): string {
+    $image = imagecreatetruecolor($width, $height);
+    imagesavealpha($image, true);
+    imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+    imagefilledrectangle($image, 8, 8, 15, 15, 0x00ff00);
+    ob_start();
+    imagepng($image);
+
+    return ob_get_clean();
+};
+$face = imagecreatefromstring(base64_decode(substr(Players::head($skin(64, 64)), 22)));
+check(imagesx($face) === 32 && (imagecolorat($face, 16, 16) & 0xffffff) === 0x00ff00, 'head from a skin');
+check(Players::head($skin(4096, 64)) === null && Players::head('') === null && Players::head('<svg/>') === null, 'no head from other files');

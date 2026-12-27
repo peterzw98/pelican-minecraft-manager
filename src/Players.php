@@ -4,7 +4,8 @@ namespace MinecraftManager;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\{Cache, Http};
 use Throwable;
 
 final class Players
@@ -155,6 +156,100 @@ final class Players
             'position' => array_map(fn ($value) => (int) floor((float) $value), array_slice(array_filter((array) ($data['Pos'] ?? []), is_numeric(...)), 0, 3)),
             'dimension' => is_string($data['Dimension'] ?? null) ? $data['Dimension'] : null, 'items' => array_filter($groups),
         ];
+    }
+
+    /** Last visits of a player from the current log and the newest archived ones, newest first. */
+    public static function visits(Server $server, string $name): array
+    {
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        if (!collect($fs->getDirectory('/'))->contains(fn ($entry) => $entry['name'] === 'logs' && $entry['directory'] && !$entry['symlink'])) {
+            return [];
+        }
+        $files = array_column(array_filter($fs->getDirectory('/logs'), fn ($entry) => $entry['file'] && !$entry['symlink'] && $entry['size'] <= 4194304), 'modified', 'name');
+        $old = array_values(preg_grep('/\A\d{4}-\d\d-\d\d-\d+\.log\.gz\z/', array_keys($files)));
+        natsort($old);
+        $logs = [];
+        foreach ([...array_slice($old, -5), ...(isset($files['latest.log']) ? ['latest.log'] : [])] as $file) {
+            $text = rescue(fn () => $fs->getContent("/logs/$file", 4194304), '', false);
+            $logs[] = $file === 'latest.log' ? [substr($files[$file], 0, 10), $text] : [substr($file, 0, 10), (string) @gzdecode($text, 33554432)];
+        }
+
+        return self::sessions($logs, $name);
+    }
+
+    /**
+     * @param  array<int, array{string, string}>  $logs  Date and text, oldest first. The lines themselves only hold the time.
+     * @return array<int, array{date: string, joined: string, left: ?string}>
+     */
+    public static function sessions(array $logs, string $name): array
+    {
+        $visits = [];
+        foreach ($logs as [$date, $text]) {
+            $open = false;
+            // Chat and console messages carry a name in brackets before the text, so players cannot imitate these lines.
+            preg_match_all('/^\[(?:\w+ )?(\d\d:\d\d):\d\d[^\]]*\] ?\[[^\]]*\](?: \[[^\]]*\])?: '.preg_quote($name, '/').' (joined|left) the game\r?$/m', $text, $lines, PREG_SET_ORDER);
+            foreach ($lines as [, $time, $what]) {
+                if ($what === 'joined') {
+                    $visits[] = ['date' => $date, 'joined' => $time, 'left' => null];
+                    $open = true;
+                } elseif ($open) {
+                    $visits[array_key_last($visits)]['left'] = $time;
+                    $open = false;
+                }
+            }
+        }
+
+        return array_slice(array_reverse($visits), 0, 10);
+    }
+
+    /**
+     * Heads of the players as images, taken from the skins at Mojang. Players of a server without account check have none.
+     *
+     * @param  string[]  $uuids
+     * @return array<string, string>
+     */
+    public static function heads(array $uuids): array
+    {
+        $uuids = array_values(array_filter($uuids, fn ($uuid) => self::uuid($uuid) && $uuid[14] === '4'));
+        $missing = array_values(array_filter($uuids, fn ($uuid) => !Cache::has("mm:head:$uuid")));
+        $load = fn (array $urls) => $urls ? Http::pool(fn ($pool) => array_map(fn ($key) => $pool->as($key)->withUserAgent(Modrinth::AGENT)->withoutRedirecting()
+            ->connectTimeout(2)->timeout(4)->get($urls[$key]), array_keys($urls))) : [];
+        $body = fn (mixed $response) => $response instanceof Response && $response->ok() && strlen($response->body()) <= 65536 ? $response->body() : '';
+        $skins = [];
+        foreach ($load(array_combine($missing, array_map(fn ($uuid) => 'https://sessionserver.mojang.com/session/minecraft/profile/'.str_replace('-', '', $uuid), $missing))) as $uuid => $response) {
+            $properties = array_column((array) (json_decode($body($response), true)['properties'] ?? []), 'value', 'name');
+            $url = json_decode((string) base64_decode((string) ($properties['textures'] ?? '')), true)['textures']['SKIN']['url'] ?? '';
+            if (is_string($url) && preg_match('~\Ahttps?://textures\.minecraft\.net/texture/([a-f0-9]{20,80})\z~', $url, $match)) {
+                $skins[$uuid] = 'https://textures.minecraft.net/texture/'.$match[1];
+            }
+        }
+        $images = $load($skins);
+        foreach ($missing as $uuid) {
+            $head = self::head($body($images[$uuid] ?? null));
+            Cache::put("mm:head:$uuid", $head ?? '', $head === null ? 3600 : 86400);
+        }
+
+        return array_filter(array_combine($uuids, array_map(fn ($uuid) => (string) Cache::get("mm:head:$uuid"), $uuids)));
+    }
+
+    /** Cuts the face and the hat layer out of a skin. */
+    public static function head(string $skin): ?string
+    {
+        $size = $skin === '' ? false : @getimagesizefromstring($skin);
+        if (!$size || $size[0] !== 64 || !in_array($size[1], [32, 64], true) || $size[2] !== IMAGETYPE_PNG || !($source = @imagecreatefromstring($skin))) {
+            return null;
+        }
+        imagepalettetotruecolor($source);
+        $head = imagecreatetruecolor(32, 32);
+        imagecopyresized($head, $source, 0, 0, 8, 8, 32, 32, 8, 8);
+        // Old skins without transparency have a filled hat area that the game ignores.
+        if ((imagecolorat($source, 0, 0) >> 24) !== 0) {
+            imagecopyresized($head, $source, 0, 0, 40, 8, 32, 32, 8, 8);
+        }
+        ob_start();
+        imagepng($head);
+
+        return 'data:image/png;base64,'.base64_encode(ob_get_clean());
     }
 
     /** Command for the console. Names are checked, because a line break would start a second command. */

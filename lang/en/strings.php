@@ -176,6 +176,8 @@ return [
         'none' => 'No players',
         'stopped' => 'The server is stopped. Actions are only available while it is running.',
         'saved' => 'Last saved',
+        'visits' => 'Last visits according to the server log (server time)',
+        'no_visits' => 'Not found in the latest logs',
         'reason' => 'Reason',
         'details' => 'Saved data',
         'close' => 'Close',

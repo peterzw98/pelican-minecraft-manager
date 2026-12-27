@@ -1,6 +1,6 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 27.12.2026, Version 1.0.0
+## Stand am 27.12.2026, Version 1.0.1
 
 | Phase | Stand | Was fehlt |
 |---|---|---|
@@ -16,7 +16,8 @@
 
 1. **CurseForge mit eigenem Schlüssel testen.** Geprüft ist bisher der Spiegel, der Weg mit Schlüssel nur mit simulierten Antworten.
 2. **Probelauf mit echten Mitspielern** auf einem Server, dessen Ausfall verkraftbar ist.
-3. **Lizenz bestätigen**, bevor das Plugin veröffentlicht wird. Vorgeschlagen ist GPL-3.0-only.
+3. **Weltaktionen im Browser durchspielen.** Aktivieren, Umbenennen, Löschen und Einspielen sind über Queue und Wings geprüft, die Dialoge selbst nicht.
+4. **Lizenz bestätigen**, bevor das Plugin veröffentlicht wird. Vorgeschlagen ist GPL-3.0-only.
 
 ## Machbarkeit
 

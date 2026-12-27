@@ -168,3 +168,18 @@ Geprüft am 26. und 27.12.2026 (UTC) über Panel, Queue und Wings. CurseForge li
 Dabei gefunden und behoben: Wings folgt beim Entpacken `../` und Verknüpfungen, ein Testarchiv überschrieb so die `server.properties` von MM-Control. Eine zweite Quilt-Installation behielt die alten Bibliotheken, der Server startete danach nicht. Bei vollem Datenträger nannte die Meldung keinen Grund.
 
 Nicht geprüft sind echte Mitspieler, CurseForge mit eigenem Schlüssel und die neuen Knöpfe im Browser. Deren Seiten wurden nur über die Ausgabe des Panels geprüft.
+
+## Ergänzung zu 1.0.1
+
+Vier unabhängige Prüfungen des Codes (Sicherheit, Datenverlust, Kataloge, Bedienung) hielten 1.0.0 noch nicht für fertig. Die belegten Befunde sind behoben oder unter „Grenzen“ im README genannt. Nachgeprüft am 27.12.2026 (UTC) in der Test-VM:
+
+| Ablauf | Ergebnis |
+|---|---|
+| Datei, die zugleich tar und zip ist, mit `../` im tar-Teil | Vor dem Entpacken abgelehnt, keine Datei außerhalb angelegt, `server.properties` unverändert. |
+| Welt aus `gut.tar.zip` | Eingespielt. Der Dateiname beeinflusst die Formaterkennung nicht mehr. |
+| Welt löschen, die in `.pelicanignore` steht | Backup enthält die Welt vollständig, danach gelöscht. |
+| Softwarewechsel, bei dem die alte Startdatei vorher gelöscht wird | Paper 1.21.8, Quilt 1.20.4, 1.20.6 und 1.21.1, NeoForge 1.21.1 und Forge 1.21.1 installiert. |
+| Patchouli auf Quilt 1.21.1 | Samt Fabric API installiert, EULA-Abfrage erreicht. |
+| WorldGuard auf Paper 1.21.8 mit Java 21 | WorldEdit wird jetzt gefunden. Abgelehnt, weil dessen Release Java 25 braucht. |
+
+Unterbrochenes Löschen, Umbenennen und Einspielen von Welten, ein verschwundener Backup-Auftrag und die mehrdeutigen Purpur-Versionen sind durch Tests mit nachgebildetem Wings abgedeckt.

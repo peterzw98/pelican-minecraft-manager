@@ -135,6 +135,96 @@ try {
     $pack = array_fill_keys(['mods/a.jar', 'scripts/x/y/a.zs', 'scripts/x/b.zs', 'packs/1/a'], ['size'=>5, 'hash'=>'h', 'entry'=>'e']);
     check((new MinecraftManager\Files($server))->converge([], $pack, [], microtime(true) + 5) && array_keys($disk->files) === ['mods/own.jar', 'packs/own.txt']
         && $disk->folders === ['mods', 'packs', 'mine'], 'a removed pack leaves no empty folders');
+
+    // A small Wings: paths with their content, null for folders.
+    $wings = new class extends DaemonFileRepository {
+        public array $tree = [];
+        public bool $failing = false;
+        public function getHttpClient(array $headers = []): Illuminate\Http\Client\PendingRequest { return Http::baseUrl('http://wings.test'); }
+        private function ok(): Illuminate\Http\Client\Response { return new Illuminate\Http\Client\Response(new GuzzleHttp\Psr7\Response(204)); }
+        public function getDirectory(string $path): array
+        {
+            $path = trim($path, '/');
+            $names = array_filter(array_keys($this->tree), fn ($entry) => (dirname($entry) === '.' ? '' : dirname($entry)) === $path);
+            return array_map(fn ($entry) => ['name'=>basename($entry), 'directory'=>$this->tree[$entry] === null, 'file'=>$this->tree[$entry] !== null, 'symlink'=>false, 'size'=>5, 'mime'=>'x'], array_values($names));
+        }
+        public function getContent(string $path, ?int $notLargerThan = null): string { return $this->tree[trim($path, '/')]; }
+        public function putContent(string $path, string $content): Illuminate\Http\Client\Response { $this->tree[trim($path, '/')] = $content; return $this->ok(); }
+        public function createDirectory(string $name, string $path): Illuminate\Http\Client\Response { $this->tree[$name] = null; return $this->ok(); }
+        public function renameFiles(?string $root, array $files): Illuminate\Http\Client\Response
+        {
+            foreach ($files as ['from'=>$from, 'to'=>$to]) {
+                check(array_key_exists($from, $this->tree) && !array_key_exists($to, $this->tree), "move $from to $to");
+                foreach ($this->tree as $path => $content) {
+                    if ($path === $from || str_starts_with($path, "$from/")) {
+                        unset($this->tree[$path]);
+                        $this->tree[$to.substr($path, strlen($from))] = $content;
+                    }
+                }
+            }
+            return $this->ok();
+        }
+        public function deleteFiles(?string $root, array $files): Illuminate\Http\Client\Response
+        {
+            foreach ($files as $gone) {
+                $this->tree = array_filter($this->tree, fn ($path) => $path !== $gone && !str_starts_with($path, "$gone/"), ARRAY_FILTER_USE_KEY);
+            }
+            return $this->ok();
+        }
+    };
+    app()->instance(DaemonFileRepository::class, $wings);
+    Http::fake(['http://wings.test/*' => function ($request) use ($wings) {
+        if ($wings->failing) {
+            return Http::response('', 500);
+        }
+        if (str_ends_with($request->url(), '/delete')) {
+            $wings->deleteFiles('/', $request['files']);
+        } else {
+            check(array_key_exists(trim($request['root'], '/').'/'.$request['file'], $wings->tree), 'archive to unpack');
+            $wings->tree += [trim($request['root'], '/').'/pack'=>null, trim($request['root'], '/').'/pack/level.dat'=>'x'];
+        }
+        return Http::response('', 204);
+    }]);
+    $worlds = ['server.properties'=>"motd=A\nlevel-name=world\n", 'world'=>null, 'world/level.dat'=>'x', 'world_nether'=>null, 'world_nether/level.dat'=>'n', 'new.zip'=>'zip'];
+    $world = fn (string $do, string $name = 'world', string $to = '') => ['do'=>$do, 'name'=>$name, 'to'=>$to, 'folders'=>$name === 'world' ? ['world', 'world_nether'] : [],
+        'active'=>'world', 'server'=>'server-a', 'temporary'=>'mm-import-12345678'];
+    $same = function (array $expected) use ($wings): bool {
+        $actual = $wings->tree;
+        ksort($actual);
+        ksort($expected);
+        return $actual === $expected;
+    };
+    $without = fn (string ...$gone) => array_diff_key($worlds, array_flip($gone));
+    $wings->tree = $worlds;
+    MinecraftManager\Worlds::apply($server, $world('delete'), '1.21.4');
+    check($same($without('world', 'world/level.dat', 'world_nether', 'world_nether/level.dat')), 'deleted world');
+    check(!MinecraftManager\Worlds::undo($server, $world('delete')), 'a deleted world is not reported as restored');
+    $wings->tree = $worlds;
+    check(MinecraftManager\Worlds::undo($server, $world('delete')) && $same($worlds), 'nothing deleted yet');
+    $wings->createDirectory('mm-import-12345678', '/');
+    $wings->renameFiles('/', [['from'=>'world', 'to'=>'mm-import-12345678/world']]);
+    check(MinecraftManager\Worlds::undo($server, $world('delete')) && $same($worlds), 'world moved back after an interruption');
+    $wings->failing = true;
+    MinecraftManager\Worlds::apply($server, $world('delete'), '1.21.4');
+    check(!isset($wings->tree['world/level.dat']) && !MinecraftManager\Worlds::undo($server, $world('delete')), 'an unfinished deletion never brings back half a world');
+    $wings->failing = false;
+    $wings->tree = $worlds;
+    MinecraftManager\Worlds::apply($server, $world('rename', to: 'old'), '1.21.4');
+    check(isset($wings->tree['old/level.dat'], $wings->tree['old_nether/level.dat']) && str_contains($wings->tree['server.properties'], 'level-name=old'), 'renamed world');
+    check(MinecraftManager\Worlds::undo($server, $world('rename', to: 'old')) && $same($worlds), 'renaming taken back');
+    $wings->createDirectory('mm-import-12345678', '/');
+    $wings->renameFiles('/', [['from'=>'new.zip', 'to'=>'mm-import-12345678/mm-import.zip']]);
+    $staged = $wings->tree;
+    MinecraftManager\Worlds::apply($server, $world('import', 'new.zip', 'fresh'), '1.21.4');
+    check($same($worlds + ['fresh'=>null, 'fresh/level.dat'=>'x']), 'imported world');
+    $wings->tree = $staged;
+    check(MinecraftManager\Worlds::undo($server, $world('import', 'new.zip', 'fresh')) && $same($worlds), 'interrupted import keeps the archive');
+    $wings->tree = $worlds;
+    $page = Livewire::test(GameSettings::class);
+    check(str_contains($page->html(), 'world_nether') && str_contains($page->html(), 'motd'), 'settings page lists worlds');
+    check(!MinecraftManager\Operations::allowed($server, (new User)->forceFill(['id'=>75]), ['world'=>[]]), 'worlds need the permission for settings');
+    $vanished = (object)['active'=>'server-a', 'state'=>'backup', 'updated_at'=>now()->subHour()];
+    check(MinecraftManager\Operations::stuck($vanished) && !MinecraftManager\Operations::stuck((object)(['updated_at'=>now()] + (array)$vanished)), 'a vanished backup job does not lock forever');
     app()->instance(DaemonFileRepository::class, $original);
     check(app(App\Services\Servers\ServerConfigurationStructureService::class) instanceof MinecraftManager\LockedConfiguration, 'start lock registered');
     Http::fake([
@@ -148,7 +238,7 @@ try {
     view()->share('errors', new Illuminate\Support\ViewErrorBag());
     $catalog = new Modrinth;
     $found = $catalog->search('Demo', '1.21.4', 'paper', 'plugin');
-    check(array_keys($found['items']) === ['abc12345'], 'filtered search');
+    check(array_keys($found['items']) === ['abc12345', 'unknown1'], 'search keeps plugins without information about servers and drops client ones');
     $catalog->search('Demo', '1.21.4', 'paper', 'plugin');
     check(count(Http::recorded()) === 2, 'cached requests');
 

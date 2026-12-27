@@ -31,6 +31,9 @@ final class ApplyPlan implements ShouldQueue
 
     private const BUDGET = 20;
 
+    /** From these states on files may have changed, so there is something to undo. */
+    public const UNDOABLE = ['installing', 'writing', 'rollback', 'reinstalling', 'blocked'];
+
     public function __construct(public int $operation) {}
 
     private function row()
@@ -45,6 +48,7 @@ final class ApplyPlan implements ShouldQueue
 
     private function finish(string $state, array $plan): void
     {
+        Download::$owner = $plan['server'];
         foreach (['loaderBefore', 'loaderAfter'] as $side) {
             if (isset($plan[$side]['archive'])) {
                 @unlink(Download::path($plan[$side]['archive']));
@@ -78,6 +82,7 @@ final class ApplyPlan implements ShouldQueue
             return;
         }
         $plan = json_decode($row->plan, true, flags: JSON_THROW_ON_ERROR);
+        Download::$owner = $plan['server'];
         match ($row->state) {
             'queued' => $this->start($row, $plan, $until),
             'backup' => $this->backup($row, $plan, $until),
@@ -104,7 +109,9 @@ final class ApplyPlan implements ShouldQueue
         }
         if ($plan['save']) {
             try {
-                $backup = app(InitiateBackupService::class)->handle($server, 'Minecraft Manager '.$row->request);
+                $backup = app(InitiateBackupService::class)
+                    // Without a list of its own Wings would leave out what .pelicanignore names, possibly the world.
+                    ->setIgnoredFiles(['# Minecraft Manager'])->handle($server, 'Minecraft Manager '.$row->request);
             } catch (TooManyBackupsException) {
                 throw new Problem('backup_slots');
             } catch (TooManyRequestsHttpException) {
@@ -181,6 +188,14 @@ final class ApplyPlan implements ShouldQueue
     private function write(array $plan, float $until): void
     {
         $server = $this->recheck($plan);
+        if (($plan['world']['do'] ?? null) === 'import' && !isset($plan['staged'])) {
+            Worlds::stage($server, $plan['world']);
+            $plan['staged'] = true;
+            $this->phase('writing', $plan);
+            $this->later();
+
+            return;
+        }
         if (isset($plan['world'])) {
             Worlds::apply($server, $plan['world'], $plan['game']);
             $this->finish('done', $plan);
@@ -199,8 +214,7 @@ final class ApplyPlan implements ShouldQueue
     {
         $server = Server::where('uuid', $plan['server'])->firstOrFail();
         if (isset($plan['world'])) {
-            Worlds::undo($server, $plan['world']);
-            $this->finish('reverted', $plan);
+            $this->finish(Worlds::undo($server, $plan['world']) ? 'reverted' : 'done', $plan);
 
             return;
         }
@@ -244,7 +258,8 @@ final class ApplyPlan implements ShouldQueue
     /** Starts another attempt to undo an interrupted change. */
     public function retry(Server $server): void
     {
-        if ($this->row()->where('server', $server->uuid)->where('state', 'blocked')->update(['state' => 'rollback', 'updated_at' => now()])) {
+        $row = $this->row()->where('server', $server->uuid)->whereIn('state', self::UNDOABLE)->first();
+        if ($row && Operations::stuck($row) && $this->row()->where('state', $row->state)->where('updated_at', $row->updated_at)->update(['state' => 'rollback', 'updated_at' => now()])) {
             dispatch(new self($this->operation));
         }
     }

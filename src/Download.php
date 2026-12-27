@@ -55,9 +55,12 @@ final class Download
         return $body;
     }
 
+    /** Server the current change belongs to. Two workers must not append to the same file. */
+    public static string $owner = '';
+
     public static function path(array $file): string
     {
-        return sys_get_temp_dir().'/mm-'.substr($file['hash'], 0, 40);
+        return sys_get_temp_dir().'/mm-'.substr(hash('sha256', self::$owner.$file['hash']), 0, 40);
     }
 
     /** Continues the download until the given time. Returns the verified local file, or null if there is more to load. */

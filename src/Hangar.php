@@ -52,6 +52,11 @@ final class Hangar
         return ['items' => $items, 'total' => (int) ($data['pagination']['count'] ?? count($items))];
     }
 
+    public function title(string $id): string
+    {
+        return (string) (self::get('projects/'.(int) substr($id, 3))['name'] ?? $id);
+    }
+
     public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if (!self::owns($id) || !Plan::validId($id) || $pin !== null) {

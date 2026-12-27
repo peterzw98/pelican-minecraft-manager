@@ -48,6 +48,9 @@ class GameSettings extends ManagerPage
     public ?string $revision = null;
 
     #[Locked]
+    public bool $unreachable = false;
+
+    #[Locked]
     public array $worlds = [];
 
     /** Folder of the world the server loads. */
@@ -104,8 +107,14 @@ class GameSettings extends ManagerPage
         if ($this->seen !== $current) {
             $this->seen = $current;
             $fs = app(DaemonFileRepository::class)->setServer($this->server());
-            $this->worlds = rescue(fn () => Worlds::list($this->server()), []);
-            $this->active = rescue(fn () => Worlds::active($fs, array_column($fs->getDirectory('/'), 'name')));
+            try {
+                $this->worlds = Worlds::list($this->server());
+                $this->active = Worlds::active($fs, array_column($fs->getDirectory('/'), 'name'));
+            } catch (Throwable $e) {
+                report($e);
+                $this->unreachable = true;
+                $this->seen = null;
+            }
         }
     }
 
@@ -119,6 +128,7 @@ class GameSettings extends ManagerPage
     {
         return Action::make($name)
             ->label(trans("minecraft-manager::strings.worlds.$name"))
+            ->tooltip(trans("minecraft-manager::strings.worlds.$name"))
             ->authorize(fn () => $this->changeable())
             ->disabled(fn () => $this->busy())
             ->modalWidth('lg')
@@ -148,11 +158,24 @@ class GameSettings extends ManagerPage
         ];
     }
 
+    /** The world is changed by its own actions and must not make the values in the form outdated. */
+    private static function revision(string $text): string
+    {
+        return hash('sha256', serialize(array_diff_key(Properties::parse($text), ['level-name' => true])));
+    }
+
     private function load(): void
     {
-        $text = rescue(fn () => $this->read());
+        try {
+            $text = $this->read();
+            $this->unreachable = false;
+        } catch (Throwable $e) {
+            report($e);
+            $text = null;
+            $this->unreachable = true;
+        }
         $values = $text === null ? [] : Properties::parse($text);
-        $this->revision = $text === null ? null : hash('sha256', $text);
+        $this->revision = $text === null ? null : self::revision($text);
         $this->known = array_values(array_intersect(['motd', ...array_keys(self::CHOICES), ...array_keys(self::NUMBERS), ...self::TOGGLES], array_keys($values)));
         $state = [];
         foreach ($this->known as $key) {
@@ -213,16 +236,16 @@ class GameSettings extends ManagerPage
                 }), ['version', 'played', 'difficulty', 'seed'])), $this->worlds);
 
         return $schema->components([
-            Section::make()->poll(fn () => $this->pollingInterval())->visible(fn () => $this->busy())->schema([$this->statusEntries()]),
+            Section::make()->poll(fn () => $this->pollingInterval())->visible(fn () => $this->operation() !== null)->schema([$this->statusEntries()]),
             TextEntry::make('missing')
                 ->hiddenLabel()
-                ->state(trans('minecraft-manager::strings.settings.missing'))
+                ->state(fn () => trans('minecraft-manager::strings.'.($this->unreachable ? 'notifications.unavailable' : 'settings.missing')))
                 ->visible(fn () => $this->known === []),
             EmbeddedSchema::make('form'),
             Section::make(trans('minecraft-manager::strings.worlds.title'))
                 ->key('worlds')
                 ->headerActions([$this->importAction()])
-                ->schema($worlds ? [Grid::make(1)->schema($worlds)] : [TextEntry::make('none')->hiddenLabel()->state(trans('minecraft-manager::strings.worlds.none'))]),
+                ->schema($worlds ? [Grid::make(1)->schema($worlds)] : [TextEntry::make('none')->hiddenLabel()->state(trans('minecraft-manager::strings.'.($this->unreachable ? 'notifications.unavailable' : 'worlds.none')))]),
         ]);
     }
 
@@ -231,7 +254,8 @@ class GameSettings extends ManagerPage
         $text = fn (string $key) => trans("minecraft-manager::strings.worlds.$key");
 
         return $this->worldAction('import', [
-            Select::make('archive')->label($text('archive'))->required()->placeholder($text('no_archive'))
+            Select::make('archive')->label($text('archive'))->required()
+                ->placeholder(fn (Select $component) => $component->getOptions() ? null : $text('no_archive'))
                 ->options(fn () => rescue(function () {
                     $names = array_keys(Worlds::archives(app(DaemonFileRepository::class)->setServer($this->server())->getDirectory('/')));
 
@@ -250,6 +274,7 @@ class GameSettings extends ManagerPage
                 ->label(trans('minecraft-manager::strings.actions.save'))
                 ->icon(TablerIcon::DeviceFloppy)
                 ->keyBindings(['mod+s'])
+                ->disabled(fn () => $this->busy())
                 ->authorize(fn () => $this->editable())
                 ->visible(fn () => $this->known !== [])
                 ->action(fn () => $this->save()),
@@ -261,8 +286,13 @@ class GameSettings extends ManagerPage
         abort_unless($this->editable(), 403);
         $values = array_intersect_key($this->form->getState(), array_flip($this->known));
         try {
-            $text = Operations::locked($this->server()->uuid) ? null : $this->read();
-            if ($text === null || hash('sha256', $text) !== $this->revision) {
+            if (Operations::locked($this->server()->uuid)) {
+                $this->fail(trans('minecraft-manager::errors.busy'), 'warning');
+
+                return;
+            }
+            $text = $this->read();
+            if ($text === null || self::revision($text) !== $this->revision) {
                 $this->load();
                 $this->fail(trans('minecraft-manager::strings.settings.changed'), 'warning');
 

@@ -22,10 +22,13 @@
 | 16 | CurseForge-Packs nur als Serverpaket (0.9.0) | Das Clientpack nennt weder Prüfsummen noch, welche Mods auf den Server gehören. Minecraft- und Loader-Version stammen aus dem Manifest des Clientpacks. |
 | 17 | Ausnahme zu Nr. 05 für CurseForge (0.9.0) | Es gibt dort keine verlässliche Angabe zur Serverunterstützung. Als reine Clientdateien markierte Versionen werden abgelehnt, Dateien ohne Angabe zugelassen. |
 | 18 | Java-Version aus der Datei lesen (0.9.1) | Weder Modrinth noch CurseForge nennt sie. Bei Plugins und Fabric zählt die Hauptklasse, sonst die häufigste Version der ersten Klassen. Ist nichts erkennbar, wird installiert wie bisher. |
-| 19 | Welten nur aus zip-Archiven, deren Verzeichnis vorher geprüft ist (1.0.0) | Wings folgt beim Entpacken `../` und Verknüpfungen und überschreibt damit Dateien des Servers. Bei zip steht das Verzeichnis am Ende und lässt sich vorab streng prüfen, bei tar.gz nicht. |
+| 19 | Welten nur aus zip-Archiven, deren Verzeichnis vorher geprüft ist (1.0.0) | Wings folgt beim Entpacken `../` und Verknüpfungen und überschreibt damit Dateien des Servers. Bei zip steht das Verzeichnis am Ende und lässt sich vorab streng prüfen, bei tar.gz nicht. Seit 1.0.1 werden auch Dateien abgelehnt, die zugleich tar sind, weil Wings das Format errät. |
 | 20 | CurseForge-Packs auch ohne Serverpaket (1.0.0) | Ersetzt Nr. 16 für Packs ohne nutzbares Serverpaket. Reine Spielermods werden über die Angaben von CurseForge und Modrinth erkannt. Gesperrte Dateien kommen nur dann von Modrinth, wenn sie dort mit gleicher Prüfsumme liegen, sonst wird das Pack abgelehnt. |
 | 21 | Hangar als zweite Pluginquelle (1.0.0) | Betrieben vom Paper-Team, liefert SHA-256. Nur Releases im Kanal „Release“ und nur Dateien, die Hangar selbst ausliefert. |
 | 22 | Köpfe direkt von Mojang, keine Bilder der Gegenstände (1.0.0) | Kein weiterer Dienst erfährt, wer auf dem Server spielt. Die Texturen der Gegenstände dürfen nicht weiterverbreitet werden. |
+| 23 | Purpur-Versionen ausblenden, die Teil eines anderen Versionsnamens sind (1.0.1) | Das Egg erkennt sie nicht eindeutig und installiert dann die neueste Version. Eine Welt würde dadurch unwiderruflich angehoben. |
+| 24 | Pflichtbackups ohne `.pelicanignore` (1.0.1) | Steht die Welt dort, wäre das Backup vor dem Löschen wertlos. Dafür werden diese Backups größer. |
+| 25 | Bibliotheken für Fabric auch auf Quilt (1.0.1) | Fabric API erscheint bei Modrinth nicht für Quilt. Es gilt nur für Pflichtbibliotheken und nur, wenn es keine Ausgabe für Quilt gibt. |
 
 ## Umfang der Freigabe
 

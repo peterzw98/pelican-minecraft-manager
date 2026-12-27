@@ -123,18 +123,19 @@ final class RuntimeSwitch
             throw new RuntimeException('Egg changed');
         }
         $other = !self::related($runtime['kind'], LoaderProfiles::kind($server));
-        if ($other || $runtime['kind'] === 'quilt') {
-            // Libraries of another loader make some install scripts fail without an error message.
-            // The Quilt script cannot even replace its own, and leaves the new ones in the folder "server".
-            $fs = app(DaemonFileRepository::class)->setServer($server);
-            $root = array_column($fs->getDirectory('/'), 'name');
-            $old = array_intersect($other ? ['libraries', 'versions', 'server', 'unix_args.txt'] : ['libraries'], $root);
-            if (!$other && in_array('server', $root, true) && collect($fs->getDirectory('/server'))->contains('name', 'libraries')) {
-                $old[] = 'server/libraries';
-            }
-            if ($old) {
-                $fs->deleteFiles('/', array_values($old))->throw();
-            }
+        $quilt = !$other && $runtime['kind'] === 'quilt';
+        $fs = app(DaemonFileRepository::class)->setServer($server);
+        $root = array_column($fs->getDirectory('/'), 'name');
+        // An old start file would make a failed installation look complete.
+        // Libraries of another loader make some install scripts fail without an error message.
+        // The Quilt script cannot even replace its own, and leaves the new ones in the folder "server".
+        $old = array_intersect([$runtime['environment']['SERVER_JARFILE'] ?? 'server.jar', 'unix_args.txt',
+            ...($other ? ['libraries', 'versions', 'server'] : []), ...($quilt ? ['libraries'] : [])], $root);
+        if ($quilt && in_array('server', $root, true) && collect($fs->getDirectory('/server'))->contains('name', 'libraries')) {
+            $old[] = 'server/libraries';
+        }
+        if ($old) {
+            $fs->deleteFiles('/', array_values($old))->throw();
         }
         $server = app(StartupModificationService::class)->setUserLevel(User::USER_LEVEL_ADMIN)->handle($server, [
             'egg_id' => $egg->id, 'environment' => $runtime['environment'], 'docker_image' => $runtime['image'],
@@ -154,6 +155,7 @@ final class RuntimeSwitch
         $modern = version_compare($runtime['game'] ?? '99', '1.17', '>=') && version_compare($runtime['game'] ?? '1.99', '2', '<');
         $expected = match (true) {
             $runtime['kind'] === 'neoforge', $runtime['kind'] === 'forge' && $modern => ['unix_args.txt', 'libraries'],
+            $runtime['kind'] === 'quilt' => [$jar, 'libraries'],
             default => [$jar],
         };
         // The scripts of some eggs report success even if a download failed and only an error message was saved.

@@ -100,11 +100,20 @@ check(array_keys($mixed) === ['library1', 'cf-11'] && $mixed['cf-11']['requires'
 rejects(fn () => Plan::change($mixed, 'remove', 'library1', $other), 'reused library in use');
 rejects(fn () => Plan::change(['library1'=>$api], 'install', 'cf-33', $other), 'same mod from both catalogs');
 check(array_keys(Plan::change([], 'install', 'cf-11', $other)) === ['cf-11', 'cf-33'], 'library from the same catalog');
+$strict = fn ($key, $pin, $library) => $library ? throw new MinecraftManager\Problem('no_release') : $other($key, $pin);
+check(Plan::change(['library1'=>$api], 'install', 'cf-11', $strict, fn () => $api['title']) === $mixed, 'an installed library counts even without a release of its own');
+try {
+    Plan::change([], 'install', 'cf-11', $strict, fn () => 'Balm');
+    throw new LogicException('Expected a missing library');
+} catch (MinecraftManager\Problem $problem) {
+    check($problem->data() === ['key'=>'dependency_failed', 'replace'=>['name'=>'Balm', 'reason'=>['key'=>'no_release', 'replace'=>[]]]], 'the missing library is named');
+}
 
 foreach (['Modrinth', 'Versions', 'LoaderProfiles', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'Worlds'] as $class) {
     require_once __DIR__."/../src/$class.php";
 }
 use MinecraftManager\{Files, LoaderPack, LoaderProfiles, Nbt, Players, Properties, Versions};
+check(array_values(Versions::distinct(['1.21', '1.21.1', '1.21.4', '1.21.10', '26.4', '26.4.1'])) === ['1.21.4', '1.21.10', '26.4.1'], 'Purpur versions the egg would confuse');
 
 foreach (['fabric' => 'fabric-loader', 'forge' => 'forge', 'neoforge' => 'neoforge'] as $kind => $key) {
     $index = [
@@ -184,6 +193,8 @@ rejects(fn () => Players::command('op', "Notch\nstop"), 'no second command throu
 check(Players::command('ban', 'Notch', "be\nstop §c") === 'ban Notch be stop §c', 'no second command through a reason');
 check(Players::online(['x', '[12:00:00 INFO]: There are 2 of a max of 20 players online: Notch, jeb_']) === ['Notch', 'jeb_']
     && Players::online(['There are 0 of a max of 20 players online: ']) === [] && Players::online(['no']) === null, 'online list');
+check(Players::online(['[12:00:00] [Server thread/INFO] [minecraft/DedicatedServer]: There are 1 of a max of 5 players online: jeb_',
+    '[12:00:01] [Server thread/INFO]: <Notch> There are 0 of a max of 5 players online: Fake']) === ['jeb_'], 'chat does not change the online list');
 
 foreach (['LuckPerms-Bukkit-5.4.137.jar'=>'LuckPerms', 'worldedit-bukkit-7.3.0.jar'=>'WorldEdit', 'ViaVersion-5.jar'=>'ViaVersion',
     'EssentialsX.jar'=>'EssentialsX', 'lithium-fabric-mc1.21.1-0.15.3.jar'=>'Lithium', 'Chunky-1.4.40.jar'=>'Chunky'] as $jar=>$title) {
@@ -259,6 +270,11 @@ foreach (['../server.properties', 'w/../../x', '/etc/x', '..', 'w\\..\\x'] as $n
 check(!$safe($archive(['link'], 0120777)), 'symbolic link in archive');
 $good = $archive(['level.dat']);
 check(!$safe($good.'x') && !$safe('x'.$good) && !$safe(substr($good, 0, -1)) && !$safe(''), 'damaged or padded archive');
+// Zip and tar at once: the first tar header is named like the start of a zip file.
+$header = str_pad("PK\x03\x04", 100, "\0").sprintf("%07o\0%07o\0%07o\0%011o\0%011o\0", 0644, 0, 0, 0, 0).'        0'.str_repeat("\0", 355);
+$header = substr_replace($header, sprintf("%06o\0 ", array_sum(unpack('C*', $header))), 148, 8);
+check(strlen($header) === 512 && MinecraftManager\Worlds::tar($header) && !MinecraftManager\Worlds::tar(substr($good, 0, 512))
+    && !MinecraftManager\Worlds::tar(str_pad($good, 512, "\0")), 'archive that is zip and tar at once');
 check(MinecraftManager\Download::algorithm(str_repeat('a', 64)) === 'sha256' && Plan::validId('hg-31') && !Plan::validId('hg-0'), 'Hangar ids and checksums');
 $visits = Players::sessions([
     ['2026-12-26', "[23:50:01] [Server thread/INFO]: Notch joined the game\n[23:51:00] [Server thread/INFO]: Stopping server\n"],

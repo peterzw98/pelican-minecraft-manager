@@ -73,7 +73,11 @@ final class Plan
         ];
     }
 
-    public static function change(array $before, string $action, string $id, callable $resolve): array
+    /**
+     * @param  callable(string, ?string, bool): array  $resolve  Finds the release of a project, the last argument tells if it is a dependency
+     * @param  ?callable(string): string  $title  Finds the name of a project
+     */
+    public static function change(array $before, string $action, string $id, callable $resolve, ?callable $title = null): array
     {
         if (!self::validId($id)) {
             throw new Problem('project_unknown');
@@ -90,11 +94,25 @@ final class Plan
                     }
                     continue;
                 }
-                $file = $resolve((string) $key, $pin);
-                if ($file['id'] !== (string) $key || ($pin !== null && $pin !== $file['version'])) {
-                    throw new Problem('dependency_target');
+                $file = null;
+                $twin = null;
+                if (!$first) {
+                    // The library may be there already, even if its own catalog has no release for this server.
+                    $name = $title ? $title((string) $key) : (string) $key;
+                    $twin = $pin === null ? self::twin(['id' => (string) $key, 'title' => $name], $after) : null;
                 }
-                if (!$first && $pin === null && ($twin = self::twin($file, $after)) !== null) {
+                if ($twin === null) {
+                    try {
+                        $file = $resolve((string) $key, $pin, !$first);
+                    } catch (Problem $e) {
+                        throw $first || $e->data()['key'] === 'throttled' ? $e : new Problem('dependency_failed', ['name' => $name, 'reason' => $e->data()]);
+                    }
+                    if ($file['id'] !== (string) $key || ($pin !== null && $pin !== $file['version'])) {
+                        throw new Problem('dependency_target');
+                    }
+                    $twin = !$first && $pin === null ? self::twin($file, $after) : null;
+                }
+                if ($twin !== null) {
                     // The library is already there from another catalog, and two copies would keep the server from starting.
                     foreach ($after as $name => $entry) {
                         if (array_key_exists($key, $entry['requires'])) {

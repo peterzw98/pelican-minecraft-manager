@@ -85,6 +85,11 @@ final class CurseForge
         return ['items' => $items, 'total' => min(10000, (int) ($data['pagination']['totalCount'] ?? count($items)))];
     }
 
+    public function title(string $id): string
+    {
+        return (string) ($this->get('mods/'.self::number($id))['data']['name'] ?? $id);
+    }
+
     public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if ($pin !== null) {

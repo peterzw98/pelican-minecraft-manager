@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class Modrinth
 {
-    public const AGENT = 'Pelican-MinecraftManager/1.0.0';
+    public const AGENT = 'Pelican-MinecraftManager/1.0.1';
 
     public function get(string $path, array $params, ?array $body = null): array
     {
@@ -22,9 +22,12 @@ final class Modrinth
         $key = 'mm:v3:'.hash('sha256', serialize([$url, $params, $body]));
 
         return Cache::remember($key, 300, function () use ($provider, $url, $params, $headers, $body) {
-            if (Cache::has("mm:cooldown:$provider") || !RateLimiter::attempt("mm:provider:$provider", 180, fn () => true)
-                || !RateLimiter::attempt("mm:provider:$provider:".auth()->id(), 60, fn () => true)) {
+            if (Cache::has("mm:cooldown:$provider")) {
                 throw new RuntimeException('Request limit');
+            }
+            if (!RateLimiter::attempt("mm:provider:$provider:".auth()->id(), 120, fn () => true)
+                || !RateLimiter::attempt("mm:provider:$provider", 240, fn () => true)) {
+                throw new Problem('throttled');
             }
 
             $request = Http::withUserAgent(self::AGENT)->withHeaders($headers)
@@ -44,13 +47,24 @@ final class Modrinth
         });
     }
 
+    /** Modrinth does not know of many server plugins whether they support servers. For mods that is a reason to refuse them. */
+    private static function sides(string $loader): array
+    {
+        return $loader === 'paper' ? ['required', 'optional', 'unknown'] : ['required', 'optional'];
+    }
+
+    public function title(string $id): string
+    {
+        return (string) ($this->get("project/$id", [])['title'] ?? $id);
+    }
+
     public function resolve(string $id, ?string $pin, string $game, string $loader = 'paper'): array
     {
         if (!Plan::validId($id) || ($pin !== null && !Plan::validId($pin))) {
             throw new Problem('reference');
         }
         $project = $this->get("project/$id", []);
-        if (($project['id'] ?? null) !== $id || !in_array($project['server_side'] ?? null, ['required', 'optional'], true)) {
+        if (($project['id'] ?? null) !== $id || !in_array($project['server_side'] ?? null, self::sides($loader), true)) {
             throw new Problem('server_side');
         }
         $versions = $pin ? [$this->get("version/$pin", [])] : $this->get("project/$id/version", [
@@ -67,7 +81,7 @@ final class Modrinth
     {
         $data = $this->get('search', [
             'query' => $query,
-            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ...($game ? [['versions:'.$game]] : []), ['server_side:required', 'server_side:optional']]),
+            'facets' => json_encode([['project_type:'.$type], ['categories:'.$loader], ...($game ? [['versions:'.$game]] : []), array_map(fn ($side) => "server_side:$side", self::sides($loader))]),
             'limit' => $limit,
             'offset' => (max(1, $page) - 1) * $limit,
         ]);
@@ -85,8 +99,8 @@ final class Modrinth
         $items = [];
         foreach ($hits as $hit) {
             $id = $hit['project_id'] ?? null;
-            if (!Plan::validId($id) || !in_array($projects[$id] ?? null, ['required', 'optional'], true)
-                || !in_array($hit['server_side'] ?? null, ['required', 'optional'], true)
+            if (!Plan::validId($id) || !in_array($projects[$id] ?? null, self::sides($loader), true)
+                || !in_array($hit['server_side'] ?? null, self::sides($loader), true)
                 || !is_string($hit['title'] ?? null)) {
                 continue;
             }

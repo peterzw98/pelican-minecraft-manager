@@ -132,14 +132,15 @@ abstract class ManagerPage extends Page
     protected function recoveryActions(): array
     {
         $stuck = fn () => $this->operation() !== null && Operations::stuck($this->operation());
+        $allowed = fn () => $this->writable() && Operations::allowed($this->server(), auth()->user(), json_decode($this->operation()?->plan ?? '[]', true));
 
         return [
             Action::make('retry')
                 ->label(trans('minecraft-manager::strings.actions.retry'))
                 ->icon(TablerIcon::Refresh)
                 ->color('warning')
-                ->visible(fn () => $stuck() && $this->operation()->state === 'blocked')
-                ->authorize(fn () => $this->writable())
+                ->visible(fn () => $stuck() && in_array($this->operation()->state, ApplyPlan::UNDOABLE, true))
+                ->authorize($allowed)
                 ->action(function () {
                     (new ApplyPlan($this->operation()->id))->retry($this->server());
                     $this->operation = false;
@@ -149,7 +150,7 @@ abstract class ManagerPage extends Page
                 ->icon(TablerIcon::LockOpen)
                 ->color('danger')
                 ->visible($stuck)
-                ->authorize(fn () => $this->writable())
+                ->authorize($allowed)
                 ->requiresConfirmation()
                 ->modalDescription(trans('minecraft-manager::strings.modals.release'))
                 ->action(function () {

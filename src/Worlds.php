@@ -4,7 +4,7 @@ namespace MinecraftManager;
 
 use App\Models\{Server, User};
 use App\Repositories\Daemon\DaemonFileRepository;
-use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\{ConnectionException, RequestException};
 use Throwable;
 
 final class Worlds
@@ -12,6 +12,8 @@ final class Worlds
     /** Folders the server software creates that never contain a world. */
     public const OTHER = ['libraries', 'versions', 'plugins', 'mods', 'config', 'defaultconfigs', 'logs', 'crash-reports', 'cache', 'debug',
         '.cache', '.fabric', '.mixin.out', '.quilt', 'kubejs', 'resourcepacks', 'shaderpacks', 'datapacks'];
+
+    private const ARCHIVE = 'mm-import.zip';
 
     /** Paper keeps the Nether and the End in folders next to the world. */
     private const DIMENSIONS = ['', '_nether', '_the_end'];
@@ -42,13 +44,15 @@ final class Worlds
         }
         $seed = $data['WorldGenSettings']['seed'] ?? $data['RandomSeed'] ?? null;
         $difficulty = $data['Difficulty'] ?? $data['difficulty_settings']['difficulty'] ?? null;
+        $difficulty = is_string($difficulty) ? array_search($difficulty, ['peaceful', 'easy', 'normal', 'hard'], true) : $difficulty;
+        $played = is_int($data['LastPlayed'] ?? null) ? intdiv($data['LastPlayed'], 1000) : 0;
 
         return [
             'folder' => $folder, 'name' => is_string($data['LevelName'] ?? null) ? $data['LevelName'] : null,
             'version' => is_string($data['Version']['Name'] ?? null) ? $data['Version']['Name'] : null,
-            'played' => is_int($data['LastPlayed'] ?? null) ? intdiv($data['LastPlayed'], 1000) : null,
+            'played' => $played > 0 && $played < time() + 86400 ? $played : null,
             'hardcore' => (bool) ($data['hardcore'] ?? $data['difficulty_settings']['hardcore'] ?? false),
-            'difficulty' => is_string($difficulty) ? array_search($difficulty, ['peaceful', 'easy', 'normal', 'hard'], true) : $difficulty,
+            'difficulty' => is_int($difficulty) ? $difficulty : null,
             'seed' => is_int($seed) ? (string) $seed : null,
         ];
     }
@@ -118,7 +122,7 @@ final class Worlds
         $loaderBefore = $loaderAfter = Operations::loaderPack($server->uuid);
 
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter')
-            + ['world' => compact('do', 'name', 'to', 'folders', 'active') + ['temporary' => 'mm-import-'.substr($plan['request'], 0, 8)]];
+            + ['world' => compact('do', 'name', 'to', 'folders', 'active') + ['server' => $server->uuid, 'temporary' => 'mm-import-'.substr($plan['request'], 0, 8)]];
     }
 
     /** @param  ?string  $game  Minecraft version of the server */
@@ -128,13 +132,29 @@ final class Worlds
         $renamed = fn (string $folder) => $world['to'].substr($folder, strlen($world['name']));
         match ($world['do']) {
             'activate' => self::activate($fs, $world['name']),
-            'delete' => $fs->deleteFiles('/', $world['folders'])->throw(),
+            'delete' => self::delete($fs, $server, $world),
             'rename' => $fs->renameFiles('/', array_map(fn ($folder) => ['from' => $folder, 'to' => $renamed($folder)], $world['folders']))->throw(),
-            'import' => self::import($fs, $server, $world, $game),
+            'import' => self::import($fs, $world, $game),
         };
         if ($world['do'] === 'rename' && $world['active'] === $world['name']) {
             self::activate($fs, $world['to']);
         }
+    }
+
+    /** Name of the folder for deleted worlds. As long as it does not exist, the worlds can still be moved back. */
+    private static function trash(array $world): string
+    {
+        return str_replace('import', 'delete', $world['temporary']);
+    }
+
+    /** Moves the world away first, because Wings goes on deleting even if the panel no longer waits for it. */
+    private static function delete(DaemonFileRepository $fs, Server $server, array $world): void
+    {
+        $fs->createDirectory($world['temporary'], '/')->throw();
+        $fs->renameFiles('/', array_map(fn ($folder) => ['from' => $folder, 'to' => "$world[temporary]/$folder"], $world['folders']))->throw();
+        $fs->renameFiles('/', [['from' => $world['temporary'], 'to' => self::trash($world)]])->throw();
+        rescue(fn () => $fs->getHttpClient()->timeout(60)
+            ->post("/api/servers/{$server->uuid}/files/delete", ['root' => '/', 'files' => [self::trash($world)]])->throw());
     }
 
     /**
@@ -170,10 +190,25 @@ final class Worlds
         return $count > 0 && $at === $end;
     }
 
+    /**
+     * Wings guesses the format from content and name, in random order. A file can be zip and tar at once,
+     * and the entries of the tar part would never have been checked.
+     *
+     * @param  string  $head  First 512 bytes
+     */
+    public static function tar(string $head): bool
+    {
+        $sum = trim(strtok(trim(substr($head, 148, 8), " \0"), "\0") ?: '');
+        $bytes = unpack('C*', substr_replace($head, '        ', 148, 8));
+        $signed = array_map(fn ($byte) => $byte > 127 ? $byte - 256 : $byte, $bytes);
+
+        return preg_match('/\A[0-7]+\z/', $sum) === 1 && in_array(octdec($sum), [array_sum($bytes), array_sum($signed)], true);
+    }
+
     /** Reads the archive once through the panel and keeps only its end. */
     private static function inspect(DaemonFileRepository $fs, Server $server, string $name): bool
     {
-        $response = $fs->getHttpClient()->timeout(45)->withOptions(['stream' => true])
+        $response = $fs->getHttpClient()->timeout(65)->withOptions(['stream' => true])
             ->get("/api/servers/{$server->uuid}/files/contents", ['file' => '/'.$name])->throw();
         $body = $response->toPsrResponse()->getBody();
         $head = $tail = '';
@@ -181,34 +216,40 @@ final class Worlds
         while (!$body->eof()) {
             $piece = $body->read(1048576);
             $size += strlen($piece);
-            $head = strlen($head) < 4 ? substr($head.$piece, 0, 4) : $head;
+            $head = strlen($head) < 512 ? substr($head.$piece, 0, 512) : $head;
             $tail .= $piece;
             if (strlen($tail) > 16777216) {
                 $tail = substr($tail, -8388608);
             }
         }
 
-        return $head === "PK\x03\x04" && self::safe($tail, $size);
+        return str_starts_with($head, "PK\x03\x04") && !self::tar($head) && self::safe($tail, $size);
     }
 
-    /** Everything is unpacked into an empty folder first and only moved if it is a world. */
-    private static function import(DaemonFileRepository $fs, Server $server, array $world, ?string $game): void
+    /** First step of an import: checks the archive and moves it into an empty folder, under a name that says nothing but zip. */
+    public static function stage(Server $server, array $world): void
     {
+        $fs = app(DaemonFileRepository::class)->setServer($server);
         if (!self::inspect($fs, $server, $world['name'])) {
             throw new Problem('world_unsafe');
         }
+        $fs->createDirectory($world['temporary'], '/')->throw();
+        $fs->renameFiles('/', [['from' => $world['name'], 'to' => "$world[temporary]/".self::ARCHIVE]])->throw();
+    }
+
+    /** Second step: everything is unpacked into that folder and only moved if it is a world. */
+    private static function import(DaemonFileRepository $fs, array $world, ?string $game): void
+    {
         $temporary = $world['temporary'];
-        $fs->createDirectory($temporary, '/')->throw();
         try {
-            $fs->renameFiles('/', [['from' => $world['name'], 'to' => "$temporary/$world[name]"]])->throw();
-            try {
-                $fs->decompressFile("/$temporary", $world['name'])->throw();
-            } finally {
-                $fs->renameFiles('/', [['from' => "$temporary/$world[name]", 'to' => $world['name']]])->throw();
-            }
+            // The job itself ends after 80 seconds.
+            $fs->getHttpClient()->timeout(65)->post("/api/servers/{$world['server']}/files/decompress", ['root' => "/$temporary", 'file' => self::ARCHIVE])->throw();
+        } catch (ConnectionException) {
+            throw new Problem('world_slow', ['folder' => $temporary]);
         } catch (RequestException) {
             throw new Problem('world_archive');
         }
+        $fs->renameFiles('/', [['from' => "$temporary/".self::ARCHIVE, 'to' => $world['name']]])->throw();
         $content = array_column($fs->getDirectory("/$temporary"), null, 'name');
         $source = $temporary;
         if (!isset($content['level.dat'])) {
@@ -235,16 +276,27 @@ final class Worlds
         }
     }
 
-    /** Takes back what an interrupted change left behind. Deleted worlds only come back from the backup. */
-    public static function undo(Server $server, array $world): void
+    /** Takes back what an interrupted change left behind. Returns false if a world is already deleted and only the backup has it. */
+    public static function undo(Server $server, array $world): bool
     {
         $fs = app(DaemonFileRepository::class)->setServer($server);
         $root = array_column($fs->getDirectory('/'), 'name');
         if ($world['do'] === 'import' && in_array($world['temporary'], $root, true)) {
-            if (!in_array($world['name'], $root, true) && in_array($world['name'], array_column($fs->getDirectory('/'.$world['temporary']), 'name'), true)) {
-                $fs->renameFiles('/', [['from' => "$world[temporary]/$world[name]", 'to' => $world['name']]])->throw();
+            if (!in_array($world['name'], $root, true) && in_array(self::ARCHIVE, array_column($fs->getDirectory('/'.$world['temporary']), 'name'), true)) {
+                $fs->renameFiles('/', [['from' => "$world[temporary]/".self::ARCHIVE, 'to' => $world['name']]])->throw();
             }
             $fs->deleteFiles('/', [$world['temporary']])->throw();
+        }
+        if ($world['do'] === 'delete') {
+            if (in_array($world['temporary'], $root, true)) {
+                $moved = array_intersect($world['folders'], array_column($fs->getDirectory('/'.$world['temporary']), 'name'));
+                if ($moved) {
+                    $fs->renameFiles('/', array_map(fn ($folder) => ['from' => "$world[temporary]/$folder", 'to' => $folder], array_values($moved)))->throw();
+                }
+                $fs->deleteFiles('/', [$world['temporary']])->throw();
+            } elseif (array_diff($world['folders'], $root)) {
+                return false;
+            }
         }
         if ($world['do'] === 'rename') {
             $moves = [];
@@ -261,5 +313,7 @@ final class Worlds
         if (in_array($world['do'], ['rename', 'activate'], true) && in_array('server.properties', $root, true)) {
             self::activate($fs, $world['active']);
         }
+
+        return true;
     }
 }

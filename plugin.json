@@ -2,7 +2,7 @@
     "id": "minecraft-manager",
     "name": "Minecraft Manager",
     "author": "Minecraft Manager Contributors",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Plugins, Mods, Modpacks, Server-Software und Spieler für Minecraft-Server verwalten",
     "category": "plugin",
     "namespace": "MinecraftManager",

@@ -276,7 +276,7 @@ final class Players
     {
         foreach (array_reverse($lines) as $line) {
             $line = preg_replace('/\x1b\[[0-9;]*m|§./u', '', (string) $line);
-            if (preg_match('/There are \d+ of a max(?:imum)? of \d+ players online:\s*(.*)$/', $line, $match)) {
+            if (preg_match('/^[>\s]*(?:\[[^\]]*\]\s*)*:?\s*There are \d+ of a max(?:imum)? of \d+ players online:\s*(.*)$/', $line, $match)) {
                 return array_values(array_filter(array_map(trim(...), explode(',', $match[1])), self::validName(...)));
             }
         }

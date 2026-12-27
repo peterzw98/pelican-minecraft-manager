@@ -30,6 +30,12 @@ final class Operations
         return true;
     }
 
+    /** The rights a change needs, also for retrying or releasing it later. */
+    public static function allowed(Server $server, User $user, array $plan): bool
+    {
+        return self::permitted($server, $user, isset($plan['runtime'])) && (!isset($plan['world']) || $user->can('minecraft.settings', $server));
+    }
+
     /** A failed installation must not hide the way out of an interrupted change. */
     public static function recoverable(Server $server): bool
     {
@@ -40,7 +46,7 @@ final class Operations
     {
         // Pelican remembers granted permissions in the context, which would travel along into the queued job.
         Context::forget(array_values(array_filter(array_keys(Context::all()), fn ($key) => str_starts_with($key, 'users.'))));
-        if (!self::permitted($server, $user, isset($plan['runtime'])) || $server->uuid !== $plan['server'] || $user->id !== $plan['actor']) {
+        if (!self::allowed($server, $user, $plan) || $server->uuid !== $plan['server'] || $user->id !== $plan['actor']) {
             throw new Problem('permission');
         }
         if (LoaderProfiles::game($server) !== $plan['game'] || $plan['profile'] !== self::profile($server)) {
@@ -85,7 +91,7 @@ final class Operations
         $loaderBefore = $loaderAfter = self::loaderPack($server->uuid);
         $before = self::inventory($server->uuid);
         $after = Plan::change($before, $action, $id,
-            fn ($key, $pin) => self::resolve($key, $pin, $plan['game'], $loader));
+            fn ($key, $pin, $library) => self::resolve($key, $pin, $plan['game'], $loader, $library), self::title(...));
         self::rejectDuplicates($server, $before, $after);
         self::checkSpace($server, array_sum(array_column($after, 'size')) - array_sum(array_column($before, 'size')));
         Java::check(array_filter($after, fn ($file, $key) => $file !== ($before[$key] ?? null), ARRAY_FILTER_USE_BOTH), $server->image, $loader);
@@ -93,9 +99,23 @@ final class Operations
         return $plan + compact('before', 'after', 'loaderBefore', 'loaderAfter');
     }
 
-    private static function resolve(string $id, ?string $pin, string $game, string $loader): array
+    private static function resolve(string $id, ?string $pin, string $game, string $loader, bool $library): array
     {
-        return app(Plan::source($id))->resolve($id, $pin, $game, $loader);
+        try {
+            return app(Plan::source($id))->resolve($id, $pin, $game, $loader);
+        } catch (Problem $e) {
+            // Mods for Quilt often need libraries that are only published for Fabric, above all Fabric API. Quilt loads them too.
+            if ($loader !== 'quilt' || !$library || $e->data()['key'] !== 'no_release') {
+                throw $e;
+            }
+
+            return app(Plan::source($id))->resolve($id, $pin, $game, 'fabric');
+        }
+    }
+
+    private static function title(string $id): string
+    {
+        return app(Plan::source($id))->title($id);
     }
 
     /** Finds a release of every managed plugin or mod for another Minecraft version. */
@@ -106,8 +126,11 @@ final class Operations
         foreach ($inventory as $id => $file) {
             if (!isset($after[$id])) {
                 try {
-                    $after = Plan::change($after, 'install', (string) $id, fn ($key, $pin) => self::resolve($key, $pin, $game, $loader));
+                    $after = Plan::change($after, 'install', (string) $id, fn ($key, $pin, $library) => self::resolve($key, $pin, $game, $loader, $library), self::title(...));
                 } catch (Problem $e) {
+                    if ($e->data()['key'] === 'throttled') {
+                        throw $e;
+                    }
                     throw new Problem('migrate', ['name' => $file['title'], 'game' => $game, 'reason' => $e->data()]);
                 }
             }
@@ -168,6 +191,7 @@ final class Operations
         if (!self::permitted($server, $user, $action === 'software')) {
             throw new Problem('permission');
         }
+        Download::$owner = $server->uuid;
         $plan = ['request' => (string) Str::uuid(), 'server' => $server->uuid, 'actor' => $user->id, 'folder' => LoaderProfiles::folder($server),
             'game' => LoaderProfiles::game($server), 'profile' => self::profile($server), 'expires' => time() + 600, 'action' => $action];
         self::guard($server, $user, $plan);
@@ -248,14 +272,14 @@ final class Operations
     /** A job that vanished without a trace, for example because the queue was cleared. */
     public static function stuck(object $row): bool
     {
-        return $row->active && ($row->state === 'blocked' || ($row->state !== 'backup' && now()->subMinutes(45)->gt($row->updated_at)));
+        return $row->active && ($row->state === 'blocked' || now()->subMinutes(45)->gt($row->updated_at));
     }
 
     /** Ends an interrupted change. The next action compares the list with the files that are really there. */
     public static function release(Server $server, User $user, int $operation): void
     {
-        abort_unless(self::permitted($server, $user), 403);
         $row = DB::table('mm_operations')->where('id', $operation)->where('active', $server->uuid)->first();
+        abort_unless(self::allowed($server, $user, json_decode($row->plan ?? '[]', true)), 403);
         if (!$row || !self::stuck($row)) {
             throw new Problem('not_stuck');
         }

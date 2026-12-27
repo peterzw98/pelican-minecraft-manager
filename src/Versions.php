@@ -37,7 +37,7 @@ final class Versions
     {
         $games = match ($kind) {
             'paper' => array_merge(...array_values(self::get('https://fill.papermc.io/v3/projects/paper')['versions'])),
-            'purpur' => self::get('https://api.purpurmc.org/v2/purpur')['versions'],
+            'purpur' => self::distinct(self::get('https://api.purpurmc.org/v2/purpur')['versions']),
             'vanilla' => array_keys(self::releases()),
             'fabric' => array_column(array_filter(self::get('https://meta.fabricmc.net/v2/versions/game'), fn ($v) => $v['stable']), 'version'),
             'quilt' => array_column(array_filter(self::get('https://meta.quiltmc.org/v3/versions/game'), fn ($v) => $v['stable']), 'version'),
@@ -48,6 +48,15 @@ final class Versions
 
         return self::sort(array_filter($games, fn ($game) => LoaderProfiles::valid($game) && version_compare($game, $oldest, '>=')
             && isset(self::releases()[$game])));
+    }
+
+    /**
+     * The Purpur egg silently installs the newest version if the name of the wanted one is part of another,
+     * for example 1.21.1 of 1.21.10. That could upgrade a world for good.
+     */
+    public static function distinct(array $versions): array
+    {
+        return array_filter($versions, fn ($version) => count(array_filter($versions, fn ($other) => str_contains($other, $version))) === 1);
     }
 
     /** @return string[] Builds or loader versions. Empty if the software has none to choose from. */

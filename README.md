@@ -19,13 +19,17 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.0** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.1** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
-1. Release-ZIP im Pluginmanager importieren oder `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
+1. Mit `git archive --format=zip --prefix=minecraft-manager/ -o minecraft-manager.zip HEAD` ein ZIP erzeugen und im Pluginmanager importieren, oder `plugin.json`, `config`, `database`, `lang` und `src` nach `plugins/minecraft-manager` kopieren.
 2. Im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
 3. Die Variablen unten in der Umgebung des Panels setzen, dann den Konfigurationscache leeren.
+
+**Update:** Das neue ZIP importieren oder die Dateien ersetzen, danach Schritt 2 wiederholen. Vorher müssen laufende Änderungen abgeschlossen sein.
+
+**Backups:** Modpacks, Softwarewechsel und das Löschen von Welten brauchen einen freien Backup-Platz. Pelican legt Server ohne Angabe mit einem Backup-Limit von 0 an, dann werden diese Änderungen abgelehnt. Außerdem erlaubt Pelican standardmäßig nur zwei Backups in zehn Minuten.
 
 Nach einem Update des Plugins oder geänderten Variablen starten die Queue-Worker von selbst neu, sobald jemand das Panel aufruft. Dafür müssen Panel und Worker denselben Cache nutzen, und ein Dienst wie systemd oder Supervisor muss beendete Worker wieder starten. Das offizielle Docker-Image erledigt beides. Mit `php artisan queue:restart` geht es weiterhin von Hand.
 
@@ -58,19 +62,20 @@ Besitzer und Administratoren dürfen alles. Unterbenutzer brauchen das Minecraft
 |---|---|---|
 | `minecraft.content` | Plugins, Mods und Modpacks ändern | Dateien lesen, anlegen, ändern und löschen, Backups sehen und erstellen |
 | `minecraft.software` | Software wechseln, auch durch ein Modpack | Alles aus der Zeile darüber, Startvariablen und Docker-Image ändern, Server neu installieren |
-| `minecraft.settings` | Spieleinstellungen speichern, Welten ändern | Dateien ändern, für Welten zusätzlich `minecraft.content` und alles aus dessen Zeile |
-| `minecraft.players` | Spieler verwalten | Konsolenbefehle senden |
+| `minecraft.settings` | Spieleinstellungen speichern, Welten ändern | Dateien und deren Inhalt lesen, Dateien ändern, für Welten zusätzlich `minecraft.content` und alles aus dessen Zeile |
+| `minecraft.players` | Spieler verwalten | Dateien und deren Inhalt lesen, Konsolenbefehle senden |
 
 Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 
 ## Verhalten
 
 - Für Änderungen an Software, Plugins, Mods und Welten muss der Server gestoppt sein. Bis zum Abschluss lehnt Wings jeden Start ab, auch den aus Zeitplänen.
-- Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks, Softwarewechseln und beim Löschen einer Welt ist es Pflicht.
+- Vor jeder Änderung zeigt ein Dialog, welche Dateien betroffen sind. Ein Backup ist vorausgewählt, bei Modpacks, Softwarewechseln und beim Löschen einer Welt ist es Pflicht. Diese Backups enthalten alle Dateien, auch die in `.pelicanignore` genannten.
+- Hat das Löschen einer Welt begonnen, lässt es sich nicht mehr zurücknehmen. Die Welt gibt es dann nur noch im Backup.
 - Schlägt eine Änderung fehl, stellt das Plugin die vorherigen Dateien und die vorherige Software wieder her. Gelingt das nicht, bleibt der Server gesperrt, bis jemand den Versuch wiederholt oder ihn freigibt.
 - Heruntergeladen wird nur von den Servern von Modrinth, Hangar und CurseForge und nur mit passender Prüfsumme. Modrinth liefert SHA-512, Hangar SHA-256, CurseForge nur das schwächere SHA-1.
 - Plugins und Mods, die eine neuere Java-Version als die des Servers brauchen, werden vor der Installation abgelehnt. Die Kataloge nennen sie nicht, deshalb liest das Plugin sie aus der Datei. Nicht geprüft werden Mods innerhalb eines Modpacks, Archive mit mehr als 20000 Dateien und Server, deren Docker-Image die Java-Version nicht im Namen trägt.
-- Braucht eine Mod eine Bibliothek, die schon aus einem anderen Katalog installiert ist, wird diese verwendet. Dieselbe Mod aus zwei Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
+- Braucht eine Mod eine Bibliothek, die schon aus einem anderen Katalog installiert ist, wird diese verwendet. Fehlt für Quilt eine Bibliothek wie Fabric API, nimmt das Plugin die Ausgabe für Fabric. Dieselbe Mod aus zwei Katalogen wird abgelehnt. Erkannt wird das an Titel und Dateiname.
 - Selbst hochgeladene Plugins und Mods bleiben unangetastet und stehen als „Manuell hinzugefügt“ in der Liste. Liegt dasselbe Plugin schon als eigene Datei im Ordner, wird die Installation abgelehnt. Erkannt wird das am Dateinamen, stark abweichende Namen fallen nicht auf.
 - Geänderte oder gelöschte Einstellungen eines Modpacks bleiben bei Updates und beim Entfernen so, wie sie sind. Bleibt dadurch ein Ordner zurück, den das Plugin nicht kennt, lehnt es einen Softwarewechsel ab, bis der Ordner gelöscht oder verschoben ist. Wurde eine JAR-Datei verändert, bricht die Änderung ab.
 - Eine Welt zum Einspielen kommt zuerst unter „Dateien“ als zip in den Hauptordner des Servers. Das Plugin entpackt sie in einen leeren Ordner und übernimmt sie nur, wenn genau eine Welt darin liegt. Archive mit Pfaden oder Verknüpfungen, die aus dem Ordner herausführen, werden vorher abgelehnt.
@@ -84,9 +89,10 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Modpacks bis 12000 Dateien. Modrinth-Packs nur mit Dateien von Modrinth. Skripte aus Packs werden nicht ausgeführt.
 - Quilt-Server bekommen immer den neuesten Loader, weil das Egg keinen anderen anbietet.
 - Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab. Dasselbe gilt für Plugins, die Hangar nur auf eine fremde Seite verlinkt.
-- Minecraft ab 1.16.5, Purpur ab 1.17
+- Nur stabile Releases. Gibt es ein Plugin, eine Mod oder eine Pflichtbibliothek nur als Beta, lässt sie sich nicht installieren. Verlangt eine Mod eine bestimmte ältere Fassung einer Bibliothek, wird sie neben der neuen abgelehnt.
+- Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Auch das Zurücksetzen nach einem gescheiterten Wechsel ist davon betroffen.
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
-- Weltarchive bis 2 GiB und nur als zip. Größere Welten gehören per SFTP auf den Server.
+- Weltarchive bis 2 GiB und nur als zip. Prüfen und Entpacken dürfen je gut eine Minute dauern. Größere Welten gehören per SFTP auf den Server.
 - Gegenstände erscheinen mit Namen statt Bild, weil die Bilder Mojang gehören. Köpfe gibt es nur für Spieler mit Minecraft-Konto.
 
 ## Tests

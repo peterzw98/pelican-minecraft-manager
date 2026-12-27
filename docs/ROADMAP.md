@@ -1,6 +1,6 @@
 # Machbarkeit und priorisierte Roadmap
 
-## Stand am 27.12.2026, Version 1.0.6
+## Stand am 27.12.2026, Version 1.0.7
 
 | Phase | Stand | Was fehlt |
 |---|---|---|
@@ -11,7 +11,7 @@
 | P4 Mods und Packs | Fertig | CurseForge mit eigenem Schlüssel gegen die echte API |
 | P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Bilder der Gegenstände entfallen aus rechtlichen Gründen. |
 | P6 Ausbau | Hangar und Spigot-Server fertig | Wechsel zu Spigot, Companion, FTB. Nicht geplant. |
-| Übersicht und Menü | Fertig, noch nicht veröffentlicht | Mit echten Spielern noch nicht geprüft |
+| Übersicht und Menü | Fertig | Mit echten Spielern noch nicht geprüft |
 
 ### Vor dem Einsatz beim Betreiber
 

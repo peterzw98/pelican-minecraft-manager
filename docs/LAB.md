@@ -196,9 +196,9 @@ Eine zweite Runde mit vier unabhängigen Prüfungen fand nichts, was den Einsatz
 
 Nur mit nachgebildetem Wings oder am Code geprüft sind: Archive mit leerer tar-Prüfsumme, wiederholtes Entsperren, Einstellungsseite nach einem Ausfall des Nodes, liegen gebliebene Ordner, der Grund bei technischen Fehlern und die Ablehnung bei mehrdeutigen Purpur-Versionen und abweichenden Startdateien.
 
-## Übersicht, Menü und Spigot
+## Ergänzung zu 1.0.7: Übersicht, Menü und Spigot
 
-Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. Der Stand ist noch nicht veröffentlicht.
+Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto.
 
 | Ablauf | Ergebnis |
 |---|---|

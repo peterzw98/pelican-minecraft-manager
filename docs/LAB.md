@@ -214,7 +214,7 @@ Dabei gefunden und behoben: Die automatische Aktualisierung erneuerte nur den ob
 
 Nicht geprüft: Namen, Köpfe und Anmeldezeit mit echten Spielern, ein laufender Spigot-Server und das Menü eines anderen Spiels im Browser. Die Ansicht von Unterbenutzern ist nur durch die automatischen Tests abgedeckt.
 
-## Ergänzung nach 1.0.7: Modpacks auf Paper und sonstige Eggs
+## Ergänzung zu 1.0.8: Modpacks auf Paper und sonstige Eggs
 
 Geprüft am 27.12.2026 in der Test-VM, zusätzlich durch vier unabhängige Prüfungen (Datensicherheit, Kataloge, Oberfläche, Code).
 

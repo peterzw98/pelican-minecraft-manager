@@ -231,7 +231,7 @@ Dabei gefunden und behoben: Beim Zurücksetzen konnten ein eigener Ordner `serve
 
 Nicht geprüft: Purpur und Vanilla als Ausgangspunkt in der VM, NeoForge- und Quilt-Packs von Paper aus nur als Vorschau, ein installierter und laufender FTB-Server.
 
-## Ergänzung nach 1.0.8: Inventar wie im Spiel
+## Ergänzung zu 1.0.9: Inventar wie im Spiel
 
 Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. Der Spieler und sein Inventar waren künstlich erzeugt, die acht Mods echt.
 

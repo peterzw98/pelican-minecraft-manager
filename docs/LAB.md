@@ -244,3 +244,5 @@ Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. 
 | Mod ohne passenden Dateinamen unter 308 Mod-Dateien, knapp 1 GB | Bild nach 3,8 Sekunden. Panel und Node liefen auf demselben Rechner. |
 
 Nicht geprüft: ein echter Spielstand, ein entfernter Node, Versionen vor 1.21.1 und die Hinweise beim Antippen auf einem Handy.
+
+Nach 1.0.9 ergänzt und ebenso geprüft: Truhen und Shulkerkisten in 1.21.1 und 26.4.1, das Level über der Erfahrungsleiste. Ein echter Spielstand des Betreibers zeigte mit 1.0.9 alle Bilder außer dem der Truhen.

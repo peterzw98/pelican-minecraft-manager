@@ -37,7 +37,7 @@
         .mm-inv .mm-one{grid-template-columns:var(--slot);align-self:end}
         .mm-figure{display:grid;place-items:center;width:calc(51*var(--p));height:calc(72*var(--p));background:#000;border:var(--p) solid;border-color:#373737 #fff #fff #373737}
         .mm-figure img{height:calc(64*var(--p))}
-        .mm-facts{display:flex;flex-direction:column;justify-content:space-between;flex:1;min-width:0;margin:0;font-size:max(.625rem,calc(4.2*var(--p)));overflow-wrap:anywhere}
+        .mm-facts{display:flex;flex-direction:column;gap:calc(4*var(--p));flex:1;min-width:0;margin:0;font-size:max(.625rem,calc(4.2*var(--p)));overflow-wrap:anywhere}
         .mm-facts dt,.mm-inv h4{font-weight:700}
         .mm-facts dd{margin:0}
         .mm-inv h4{margin:calc(4*var(--p)) 0 var(--p)}
@@ -48,6 +48,8 @@
         .mm-bar :is(img,svg){position:absolute;top:0;left:0;width:calc(9*var(--p));height:calc(9*var(--p))}
         .mm-xp{position:relative;grid-column:1/-1;height:calc(5*var(--p));background:#1f2b1f 0 0/100% 100%;image-rendering:pixelated}
         .mm-xp b{position:absolute;inset:0;background:#80ff20 0 0/100% 100%;image-rendering:pixelated}
+        .mm-level{grid-column:1/-1;display:flex;justify-content:center;height:calc(8*var(--p));margin-bottom:calc(-4*var(--p));z-index:1;color:#80ff20;font-weight:700;font-size:calc(8*var(--p));line-height:1;filter:drop-shadow(var(--p) 0 0 #000) drop-shadow(calc(-1*var(--p)) 0 0 #000) drop-shadow(0 var(--p) 0 #000) drop-shadow(0 calc(-1*var(--p)) 0 #000)}
+        .mm-level i{width:calc(6*var(--p));height:calc(8*var(--p));background:#80ff20;-webkit-mask:var(--digits) calc(var(--d)*-8*var(--p)) 0/calc(80*var(--p)) calc(8*var(--p));mask:var(--digits) calc(var(--d)*-8*var(--p)) 0/calc(80*var(--p)) calc(8*var(--p));image-rendering:pixelated}
         .mm-gap{margin-top:calc(4*var(--p))!important}
     </style>
     @php
@@ -89,13 +91,15 @@
             <dl class="mm-facts">
                 <div><dt>{{ $t('mode') }}</dt><dd>{{ $mode ?? '–' }}</dd></div>
                 <div><dt>{{ $t('position') }}</dt><dd>{{ $details['position'] ? implode(' / ', $details['position']) : '–' }}<br>{{ str_contains($dimension, ':') ? $dimension : \Illuminate\Support\Str::headline($dimension) }}</dd></div>
-                <div><dt>{{ $t('level') }}</dt><dd>{{ $details['level'] ?? '–' }}</dd></div>
             </dl>
         </div>
         <div class="mm-hud">
             <div class="mm-bar" role="img" title="{{ $t('health').': '.$number($details['health']) }}" aria-label="{{ $t('health').': '.$number($details['health']) }}">{!! $bar('heart', $details['health']) !!}</div>
             <div class="mm-bar mm-right" role="img" title="{{ $t('food').': '.$number($details['food']) }}" aria-label="{{ $t('food').': '.$number($details['food']) }}">{!! $bar('food', $details['food']) !!}</div>
-            <div class="mm-xp" aria-hidden="true" @if ($part('xp_empty')) style="background-image:url({{ $part('xp_empty') }})" @endif>
+            @if ($details['level'] > 0)
+                <div class="mm-level" aria-hidden="true" @if ($part('digits')) style="--digits:url({{ $part('digits') }})" @endif>@if ($part('digits')) @foreach (str_split((string) (int) $details['level']) as $digit)<i style="--d:{{ $digit }}"></i>@endforeach @else{{ (int) $details['level'] }}@endif</div>
+            @endif
+            <div class="mm-xp" role="img" title="{{ $t('level').': '.($details['level'] ?? '–') }}" aria-label="{{ $t('level').': '.($details['level'] ?? '–') }}" @if ($part('xp_empty')) style="background-image:url({{ $part('xp_empty') }})" @endif>
                 <b style="clip-path:inset(0 {{ round(100 - $progress, 1) }}% 0 0);@if ($part('xp')) background-image:url({{ $part('xp') }}) @endif"></b>
             </div>
         </div>

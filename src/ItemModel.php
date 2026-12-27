@@ -28,6 +28,15 @@ final class ItemModel
         'spruce_leaves' => 0x619961, 'birch_leaves' => 0x80A755, 'mangrove_leaves' => 0x92C648, 'lily_pad' => 0x71C35C,
         'potion' => 0x385DC6, 'splash_potion' => 0x385DC6, 'lingering_potion' => 0x385DC6];
 
+    /**
+     * Chests and shulker boxes have a texture but no model, because the game builds them in its code.
+     * Each part has its corners and the place of its texture. The game turns shulker boxes upside down.
+     */
+    private const BUILT = [
+        'chest' => ['folder' => 'chest', 'turned' => false, 'parts' => [[[1, 0, 1], [15, 10, 15], 0, 19], [[1, 9, 1], [15, 14, 15], 0, 0], [[7, 7, 15], [9, 11, 16], 0, 0]]],
+        'shulker_box' => ['folder' => 'shulker', 'turned' => true, 'parts' => [[[0, 0, 0], [16, 8, 16], 0, 28], [[0, 4, 0], [16, 16, 16], 0, 0]]],
+    ];
+
     private int $pixels = 0;
 
     /** @param  Closure(string): ?string  $read  Content of a file such as assets/minecraft/models/item/stick.json */
@@ -55,10 +64,17 @@ final class ItemModel
             $this->pixels = 0;
             $tints = array_filter([self::TINTS[str_replace('minecraft:', '', $id)] ?? null]);
             $model = str_replace(':', ':item/', $id);
+            // Before version 1.21.4 only the name tells which texture belongs to it.
+            $built = match (true) {
+                (bool) preg_match('/\Aminecraft:(?:(trapped|ender)_)?chest\z/', $id, $match) => ['type' => 'chest', 'texture' => $match[1] ?? 'normal'],
+                (bool) preg_match('/\Aminecraft:(?:([a-z_]+)_)?shulker_box\z/', $id, $match) => ['type' => 'shulker_box', 'texture' => isset($match[1]) ? "shulker_$match[1]" : 'shulker'],
+                default => null,
+            };
             if ($definition = $this->load($id, 'items')) {
-                [$model, $tints] = self::choose($definition['model'] ?? null);
+                [$model, $tints, $built] = self::choose($definition['model'] ?? null);
             }
             [$textures, $elements, $view] = $this->model($model);
+            $elements ??= self::built($built);
 
             return $elements ? $this->solid($textures, $elements, $view, $tints) : $this->flat($textures, $tints);
         } catch (Throwable) {
@@ -85,7 +101,10 @@ final class ItemModel
                     is_int($tint['default'] ?? null) => $tint['default'] & 0xFFFFFF,
                     str_ends_with($tint['type'] ?? '', 'grass') => self::GRASS,
                     default => null,
-                }, $model['tints'] ?? [])];
+                }, $model['tints'] ?? []), null];
+            }
+            if ($type === 'special') {
+                return [$model['base'] ?? null, [], $model['model'] ?? null];
             }
             $model = match ($type) {
                 'condition' => $model['on_false'] ?? null,
@@ -96,7 +115,30 @@ final class ItemModel
             };
         }
 
-        return [null, []];
+        return [null, [], null];
+    }
+
+    /** Elements for something the game builds itself. */
+    private static function built(?array $what): ?array
+    {
+        $plan = self::BUILT[str_replace('minecraft:', '', $what['type'] ?? '')] ?? null;
+        if (!$plan) {
+            return null;
+        }
+        $texture = preg_replace('~\A(?:([^:]*:))?~', "$1entity/$plan[folder]/", $what['texture'] ?? '', 1);
+        $elements = [];
+        foreach ($plan['parts'] as [$from, $to, $u, $v]) {
+            [$width, $height, $depth] = array_map(fn ($a, $b) => $b - $a, $from, $to);
+            // The sides lie next to each other: west, north, east and south, with down and up above them.
+            [$a, $b, $c, $d, $e] = [$u, $u + $depth, $u + $depth + $width, $u + 2 * $depth + $width, $u + 2 * $depth + 2 * $width];
+            [$top, $middle, $bottom] = [$v, $v + $depth, $v + $depth + $height];
+            $areas = $plan['turned']
+                ? ['up' => [$b, $top, $c, $middle], 'south' => [$b, $middle, $c, $bottom], 'north' => [$d, $middle, $e, $bottom], 'west' => [$a, $middle, $b, $bottom], 'east' => [$c, $middle, $d, $bottom]]
+                : ['up' => [$c, $middle, $c + $width, $top], 'south' => [$e, $bottom, $d, $middle], 'north' => [$c, $bottom, $b, $middle], 'west' => [$b, $bottom, $a, $middle], 'east' => [$d, $bottom, $c, $middle]];
+            $elements[] = ['from' => $from, 'to' => $to, 'faces' => array_map(fn ($area) => ['texture' => $texture, 'uv' => array_map(fn ($value) => $value / 4, $area)], $areas)];
+        }
+
+        return $elements;
     }
 
     /** Collects a model and what it inherits. */

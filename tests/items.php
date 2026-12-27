@@ -43,7 +43,7 @@ $jars = [
 $level = "\x0a\0\0".$tag(10, 'Data', $tag(10, 'Version', $tag(8, 'Name', $string('1.21.1'))."\0")."\0")."\0";
 $notch = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
 $stacks = [$item(0, 'minecraft:stone'), $item(1, 'gems:ruby'), $item(9, 'gems:staff'), $item(10, 'none:thing'), $item(11, '"><script>x'), $item(35, 'minecraft:fake')];
-$saved = "\x0a\0\0".$tag(5, 'Health', pack('G', 7)).$tag(9, 'Inventory', "\x0a".pack('N', count($stacks)).implode('', $stacks))."\0";
+$saved = "\x0a\0\0".$tag(5, 'Health', pack('G', 7)).$tag(3, 'XpLevel', pack('N', 11)).$tag(9, 'Inventory', "\x0a".pack('N', count($stacks)).implode('', $stacks))."\0";
 $files = new class extends DaemonFileRepository {
     public array $files = [];
     public int $reads = 0;
@@ -98,6 +98,7 @@ $dialog = function () use ($notch) {
 };
 $html = $dialog();
 check(substr_count($html, 'mm-slot"') === 41 && str_contains($html, 'Ruby') && !str_contains($html, 'wire:poll.3s') && !str_contains($html, 'minecraft-manager::'), 'inventory without pictures');
+check(preg_match('~class="mm-level"[^>]*>(?:<!--.*?-->|\s)*11~', $html) === 1 && str_contains($html, 'Level: 11'), 'level above the experience');
 check(!str_contains($html, '<script>x') && str_contains($html, '&quot;&gt;&lt;script&gt;x'), 'names of items are escaped');
 check(Bus::dispatched(ItemImages::class)->isEmpty() && Http::recorded(fn ($request) => preg_match('~piston|files/contents~', $request->url()))->isEmpty(), 'nothing is loaded without permission of the operator');
 
@@ -124,12 +125,12 @@ check(isset($parts['heart']) && !isset($parts['food']), 'missing parts of the di
 check(ItemImages::for($servers[1], $ids)['items']['gems:ruby']['image'] === null, 'pictures of mods stay with their server');
 check(count(glob(sys_get_temp_dir().'/mm-jar-*')) === 1, 'only archives with items are kept');
 array_map(unlink(...), glob(sys_get_temp_dir().'/mm-jar-*'));
-Cache::forget('mm:item:'.$servers[0]->uuid.':gems:ruby');
+Cache::forget('mm:item:2:'.$servers[0]->uuid.':gems:ruby');
 (function () use ($servers) {
     [$this->ids, $this->until] = [['gems:ruby'], 1];
     $this->work($servers[0]);
 })->call($job);
-check(Cache::get('mm:item:'.$servers[0]->uuid.':gems:ruby') === null, 'running out of time is not taken for a missing picture');
+check(Cache::get('mm:item:2:'.$servers[0]->uuid.':gems:ruby') === null, 'running out of time is not taken for a missing picture');
 array_map(unlink(...), glob(sys_get_temp_dir().'/mm-*'));
 
 config(['minecraft-manager.eggs' => $eggsBefore, 'minecraft-manager.images' => false]);

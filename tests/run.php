@@ -315,6 +315,8 @@ $assets = [
     'mod/models/item/gem.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:item/gem']], 'mod/textures/item/gem.png'=>$pixel(16, 32, 0xff0000, 0x0000ff),
     'minecraft/models/block/cube.json'=>$cube, 'mod/models/item/ore.json'=>['parent'=>'minecraft:block/cube', 'textures'=>['all'=>'other', 'other'=>'mod:item/gem']],
     'mod/items/bow.json'=>['model'=>['type'=>'minecraft:condition', 'on_true'=>[], 'on_false'=>['type'=>'range_dispatch', 'entries'=>[], 'fallback'=>['type'=>'model', 'model'=>'mod:item/gem', 'tints'=>[['type'=>'constant', 'value'=>-16711936]]]]]],
+    'minecraft/models/item/trapped_chest.json'=>['parent'=>'builtin/entity', 'display'=>$cube['display']], 'minecraft/textures/entity/chest/trapped.png'=>$pixel(64, 64, 0x884400),
+    'mod/items/crate.json'=>['model'=>['type'=>'minecraft:special', 'base'=>'minecraft:item/trapped_chest', 'model'=>['type'=>'minecraft:shulker_box', 'texture'=>'mod:crate']]], 'mod/textures/entity/shulker/crate.png'=>$pixel(64, 64, 0x3300ff),
     'mod/models/item/loop.json'=>['parent'=>'mod:item/loop'], 'mod/models/item/out.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:../../secret']],
     'mod/models/item/huge.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:item/huge']], 'mod/textures/item/huge.png'=>$pixel(2048, 1),
     'mod/models/item/slow.json'=>['elements'=>array_fill(0, 500, ['from'=>[-99, -99, 0], 'to'=>[99, 99, 1]] + $cube['elements'][0]), 'textures'=>['all'=>'mod:item/gem']],
@@ -331,6 +333,7 @@ $at = fn (?string $png, int $x, int $y) => imagecolorat(imagecreatefromstring((s
 check($at($items->draw('mod:gem'), 32, 60) === 0xff0000, 'flat item shows the first picture of an animation');
 $ore = $items->draw('mod:ore');
 check($at($ore, 32, 14) >> 16 === 255 && $at($ore, 18, 40) >> 16 < 210 && $at($ore, 18, 40) !== $at($ore, 46, 40) && $at($ore, 1, 1) >> 24 === 127, 'block with three visible sides');
+check($at($items->draw('minecraft:trapped_chest'), 32, 40) >> 16 > 0x40 && $at($items->draw('mod:crate'), 32, 14) >> 8 === 0x3300, 'chests and shulker boxes without a model');
 check($items->exists('mod:bow') && ($at($items->draw('mod:bow'), 32, 32) & 0xffffff) === 0, 'plain variant of an item file and its color');
 check(!$items->exists('mod:none') && $items->draw('mod:none') === null && $items->draw('mod:loop') === null && $items->draw('mod:huge') === null && $items->draw('mod:broken') === null, 'no picture instead of an error');
 $start = microtime(true);

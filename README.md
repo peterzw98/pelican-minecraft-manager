@@ -109,7 +109,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft. Die Übersicht brauc
 - Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Das Plugin lehnt Softwarewechsel dort ab, weil es sie nicht zurücksetzen könnte.
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
 - Weltarchive bis 2 GiB und nur als zip. Prüfen und Entpacken dürfen je gut eine Minute dauern. Größere Welten gehören per SFTP auf den Server.
-- Bilder der Gegenstände gehören Mojang und den Mod-Autoren und liegen dem Plugin nicht bei. Ohne den Schalter im Zahnrad erscheinen nur Namen. Mit ihm fehlen Bilder für Gegenstände, die das Spiel mit eigenem Code zeichnet, etwa Truhen, Schilde, Banner und Köpfe, ebenso Verzauberungen, Haltbarkeit und Zusatzplätze von Mods. Die Namen sind englisch. Köpfe und Figuren gibt es nur für Spieler mit Minecraft-Konto.
+- Bilder der Gegenstände gehören Mojang und den Mod-Autoren und liegen dem Plugin nicht bei. Ohne den Schalter im Zahnrad erscheinen nur Namen. Mit ihm fehlen Bilder für Gegenstände, die das Spiel mit eigenem Code zeichnet, etwa Schilde, Banner und Köpfe, ebenso Verzauberungen, Haltbarkeit und Zusatzplätze von Mods. Die Namen sind englisch. Köpfe und Figuren gibt es nur für Spieler mit Minecraft-Konto.
 
 ## Tests
 

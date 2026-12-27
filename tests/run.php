@@ -300,3 +300,6 @@ check(Players::head($skin(4096, 64)) === null && Players::head('') === null && P
 $block = str_pad(str_pad("PK\x03\x04", 300, "\0")."\x80\x80\x80\xDE", 512, "\0");
 check(MinecraftManager\Worlds::tar($block) && MinecraftManager\Worlds::tar(substr_replace($block, '0', 148, 1)), 'tar with an empty checksum');
 check(!MinecraftManager\Worlds::tar(str_pad("PK\x03\x04", 512, "\0")), 'plain zip is no tar');
+
+[$manifest, $update] = array_map(fn ($file) => json_decode(file_get_contents(dirname(__DIR__)."/$file.json"), true), ['plugin', 'update']);
+check($update['*']['version'] === $manifest['version'], 'the update button offers this version');

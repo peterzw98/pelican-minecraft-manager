@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.5** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.6** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -27,7 +27,7 @@ Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen
 2. Beim Plugin auf „Installieren“ klicken oder im Panelverzeichnis `php artisan p:plugin:install minecraft-manager` ausführen.
 3. Beim Plugin auf das Zahnrad klicken und zu jeder Software das Egg auswählen. Ohne diese Auswahl erscheinen die Seiten des Plugins bei keinem Server.
 
-**Update:** Dieselbe Adresse noch einmal importieren, Pelican installiert die neue Version dann selbst. Wer Dateien kopiert, wiederholt Schritt 2. Vorher müssen laufende Änderungen abgeschlossen sein.
+**Update:** Gibt es eine neue Version, zeigt die Plugin-Liste das an. In den drei Punkten beim Plugin „Aktualisieren“ wählen. Dieselbe Adresse noch einmal zu importieren geht auch. Wer Dateien kopiert, wiederholt Schritt 2. Vorher müssen laufende Änderungen abgeschlossen sein.
 
 **Backups:** Modpacks, Softwarewechsel und das Löschen von Welten brauchen einen freien Backup-Platz. Pelican legt Server ohne Angabe mit einem Backup-Limit von 0 an, dann werden diese Änderungen abgelehnt. Außerdem erlaubt Pelican standardmäßig nur zwei Backups in zehn Minuten.
 

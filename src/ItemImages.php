@@ -46,6 +46,9 @@ final class ItemImages implements ShouldQueue
 
     private float $until = 0;
 
+    /** A mod could not be loaded, so a missing picture means nothing yet. */
+    private bool $failed = false;
+
     /** @param  string[]  $ids */
     public function __construct(public string $uuid, public string $game, public array $ids) {}
 
@@ -143,21 +146,23 @@ final class ItemImages implements ShouldQueue
                 if ($this->late()) {
                     return;
                 }
-                $this->store($id, $name, $image);
+                if ($image !== null || !$this->failed) {
+                    $this->store($id, $name, $image);
+                }
                 unset($todo[$i]);
             }
-            if (!$todo) {
+            if ($this->late()) {
                 return;
             }
-            $next = $this->next($todo);
+            $next = $todo ? $this->next($todo) : null;
             if ($next === null) {
+                if ($this->failed) {
+                    throw new RuntimeException('Mods could not be read from the node');
+                }
                 foreach ($todo as $id) {
                     $this->store($id, null, null);
                 }
 
-                return;
-            }
-            if ($this->late()) {
                 return;
             }
             $this->open($server, $next, true);
@@ -244,10 +249,17 @@ final class ItemImages implements ShouldQueue
 
                 return true;
             }, false, false);
-            $loaded ? rename($part, $path) : @unlink($part);
+            if (!$loaded) {
+                @unlink($part);
+                $this->failed = true;
+                $this->jars[$index]['spaces'] ??= [];
+
+                return $this->open[$key] = null;
+            }
+            rename($part, $path);
         }
         $zip = new ZipArchive;
-        if (!is_file($path) || $zip->open($path, ZipArchive::RDONLY) !== true) {
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
             $zip = null;
         }
         $spaces = [];

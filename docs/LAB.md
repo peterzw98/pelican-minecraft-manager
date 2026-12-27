@@ -241,5 +241,6 @@ Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. 
 | Schalter im Zahnrad, danach dieselbe Ansicht | Bilder nach 3 Sekunden Hintergrundarbeit, ohne Neuladen. Auch AE2, dessen Dateiname nicht zur Kennung passt. |
 | Darstellung auf 375 Pixel Breite | Kein seitliches Scrollen. |
 | Alle Gegenstände von 1.21.1 und 26.4.1 gezeichnet | Je über 1.600 Bilder, keines dauerte länger als 0,03 Sekunden. Ohne Bild bleiben Truhen, Shulkerkisten, Banner, Köpfe, Schild und in 1.21.1 Betten. |
+| Mod ohne passenden Dateinamen unter 308 Mod-Dateien, knapp 1 GB | Bild nach 3,8 Sekunden. Panel und Node liefen auf demselben Rechner. |
 
-Nicht geprüft: ein großes Modpack mit Hunderten Mods, ein echter Spielstand, Versionen vor 1.21.1.
+Nicht geprüft: ein echter Spielstand, ein entfernter Node, Versionen vor 1.21.1 und die Hinweise beim Antippen auf einem Handy.

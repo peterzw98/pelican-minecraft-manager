@@ -78,7 +78,9 @@ Http::fake([
     'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json' => Http::response(['versions' => [['id' => '1.21.1', 'type' => 'release', 'url' => 'https://piston-meta.mojang.com/v1/1.21.1.json']]]),
     'https://piston-meta.mojang.com/v1/1.21.1.json' => Http::response(['downloads' => ['client' => ['url' => 'https://piston-data.mojang.com/client.jar', 'size' => strlen($client), 'sha1' => sha1($client)]]]),
     'https://piston-data.mojang.com/client.jar' => Http::response($client),
-    'http://node.test:*/files/contents*' => fn ($request) => Http::response($jars[basename(urldecode($request['file']))]),
+    'http://node.test:*/files/contents*' => function ($request) use ($jars, &$down) {
+        return $down && $request['file'] === '/mods/xyz.jar' ? Http::response('', 502) : Http::response($jars[basename($request['file'])]);
+    },
     'http://node.test*' => Http::response(['state' => 'offline', 'data' => []]),
     'https://sessionserver.mojang.com/*' => Http::response('', 404),
 ]);
@@ -104,7 +106,13 @@ $reads = $files->reads;
 check(str_contains($dialog(), 'wire:poll.3s') && str_contains($dialog(), trans('minecraft-manager::strings.players.loading_images')), 'dialog refreshes itself while pictures are missing');
 check($files->reads === $reads + 1, 'the player is not read again on every refresh');
 check(Bus::dispatched(ItemImages::class)->count() === 1, 'pictures are requested once');
-Bus::dispatched(ItemImages::class)->first()->handle();
+$job = Bus::dispatched(ItemImages::class)->first();
+$down = true;
+$job->handle();
+check(str_contains($dialog(), 'wire:poll.3s') && ItemImages::for($servers[0], ['gems:ruby', 'none:thing'])['loading'] && Bus::dispatched(ItemImages::class)->count() === 1, 'a failed transfer is not taken for a missing picture and repeated later');
+$down = false;
+$job = new ItemImages($job->uuid, $job->game, $job->ids);
+(clone $job)->handle();
 $html = $dialog();
 check(!str_contains($html, 'wire:poll.3s') && !str_contains($html, '<b>Ruby') && str_contains($html, '&lt;b&gt;Ruby'), 'dialog shows the pictures and names');
 $ids = ['minecraft:stone', 'gems:ruby', 'gems:staff', 'none:thing', 'minecraft:fake'];
@@ -115,6 +123,13 @@ check($color($shown['gems:ruby']['image']) === 0xff0000 && $shown['gems:staff'] 
 check(isset($parts['heart']) && !isset($parts['food']), 'missing parts of the display do no harm');
 check(ItemImages::for($servers[1], $ids)['items']['gems:ruby']['image'] === null, 'pictures of mods stay with their server');
 check(count(glob(sys_get_temp_dir().'/mm-jar-*')) === 1, 'only archives with items are kept');
+array_map(unlink(...), glob(sys_get_temp_dir().'/mm-jar-*'));
+Cache::forget('mm:item:'.$servers[0]->uuid.':gems:ruby');
+(function () use ($servers) {
+    [$this->ids, $this->until] = [['gems:ruby'], 1];
+    $this->work($servers[0]);
+})->call($job);
+check(Cache::get('mm:item:'.$servers[0]->uuid.':gems:ruby') === null, 'running out of time is not taken for a missing picture');
 array_map(unlink(...), glob(sys_get_temp_dir().'/mm-*'));
 
 config(['minecraft-manager.eggs' => $eggsBefore, 'minecraft-manager.images' => false]);

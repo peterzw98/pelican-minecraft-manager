@@ -297,3 +297,6 @@ $skin = function (int $width, int $height): string {
 $face = imagecreatefromstring(base64_decode(substr(Players::head($skin(64, 64)), 22)));
 check(imagesx($face) === 32 && (imagecolorat($face, 16, 16) & 0xffffff) === 0x00ff00, 'head from a skin');
 check(Players::head($skin(4096, 64)) === null && Players::head('') === null && Players::head('<svg/>') === null, 'no head from other files');
+$block = str_pad(str_pad("PK\x03\x04", 300, "\0")."\x80\x80\x80\xDE", 512, "\0");
+check(MinecraftManager\Worlds::tar($block) && MinecraftManager\Worlds::tar(substr_replace($block, '0', 148, 1)), 'tar with an empty checksum');
+check(!MinecraftManager\Worlds::tar(str_pad("PK\x03\x04", 512, "\0")), 'plain zip is no tar');

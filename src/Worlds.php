@@ -198,11 +198,12 @@ final class Worlds
      */
     public static function tar(string $head): bool
     {
-        $sum = trim(strtok(trim(substr($head, 148, 8), " \0"), "\0") ?: '');
+        // Go reads an empty checksum as 0, and a block with bytes above 127 can really have that sum.
+        $sum = trim(explode("\0", trim(substr($head, 148, 8), " \0"))[0]);
         $bytes = unpack('C*', substr_replace($head, '        ', 148, 8));
         $signed = array_map(fn ($byte) => $byte > 127 ? $byte - 256 : $byte, $bytes);
 
-        return preg_match('/\A[0-7]+\z/', $sum) === 1 && in_array(octdec($sum), [array_sum($bytes), array_sum($signed)], true);
+        return preg_match('/\A[0-7]*\z/', $sum) === 1 && in_array(octdec($sum), [array_sum($bytes), array_sum($signed)], true);
     }
 
     /** Reads the archive once through the panel and keeps only its end. */
@@ -272,8 +273,17 @@ final class Worlds
         }
         $fs->renameFiles('/', $moves)->throw();
         if ($source !== $temporary) {
-            $fs->deleteFiles('/', [$temporary])->throw();
+            // The world is in place, so a leftover folder must not undo the import.
+            rescue(fn () => $fs->deleteFiles('/', [$temporary])->throw());
         }
+    }
+
+    /** Folder of a finished change that is still there, for example because deleting it failed or takes longer. */
+    public static function leftover(Server $server, array $world): ?string
+    {
+        $root = rescue(fn () => array_column(app(DaemonFileRepository::class)->setServer($server)->getDirectory('/'), 'name'), []);
+
+        return array_values(array_intersect([$world['temporary'], self::trash($world)], $root))[0] ?? null;
     }
 
     /** Takes back what an interrupted change left behind. Returns false if a world is already deleted and only the backup has it. */
@@ -285,7 +295,8 @@ final class Worlds
             if (!in_array($world['name'], $root, true) && in_array(self::ARCHIVE, array_column($fs->getDirectory('/'.$world['temporary']), 'name'), true)) {
                 $fs->renameFiles('/', [['from' => "$world[temporary]/".self::ARCHIVE, 'to' => $world['name']]])->throw();
             }
-            $fs->deleteFiles('/', [$world['temporary']])->throw();
+            // Wings may still be unpacking into it.
+            rescue(fn () => $fs->deleteFiles('/', [$world['temporary']])->throw());
         }
         if ($world['do'] === 'delete') {
             if (in_array($world['temporary'], $root, true)) {

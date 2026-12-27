@@ -59,6 +59,12 @@ final class Versions
         return array_filter($versions, fn ($version) => count(array_filter($versions, fn ($other) => str_contains($other, $version))) === 1);
     }
 
+    /** Whether the Purpur egg would install another version than this one. */
+    public static function ambiguous(string $game): bool
+    {
+        return !in_array($game, self::distinct(self::get('https://api.purpurmc.org/v2/purpur')['versions']), true);
+    }
+
     /** @return string[] Builds or loader versions. Empty if the software has none to choose from. */
     public static function builds(string $kind, string $game): array
     {

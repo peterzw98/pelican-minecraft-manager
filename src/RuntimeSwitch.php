@@ -49,8 +49,13 @@ final class RuntimeSwitch
         if (!isset(LoaderProfiles::KINDS[$kind])) {
             throw new Problem('software_unknown');
         }
-        Versions::check($kind, $game, $build);
         $current = LoaderProfiles::kind($server);
+        $old = LoaderProfiles::game($server);
+        // A failed change installs the current software again.
+        if ($current === 'purpur' && $old !== null && Versions::ambiguous($old)) {
+            throw new Problem('software_return', ['game' => $old]);
+        }
+        Versions::check($kind, $game, $build);
         $world = self::world($server, LoaderProfiles::game($server));
         $related = self::related($kind, $current);
         if ($world !== null && !$related) {
@@ -63,6 +68,13 @@ final class RuntimeSwitch
             self::requireEmpty($server);
         }
         $egg = LoaderProfiles::target($kind);
+        $environment = LoaderProfiles::environment($egg, $kind, $game, $build, $egg->id === $server->egg_id ? LoaderProfiles::variables($server) : []);
+        // These eggs ignore the variable and always write server.jar.
+        foreach ([$kind => $environment, $current => LoaderProfiles::variables($server)] as $software => $variables) {
+            if (in_array($software, ['fabric', 'quilt'], true) && ($variables['SERVER_JARFILE'] ?? 'server.jar') !== 'server.jar') {
+                throw new Problem('software_jar');
+            }
+        }
         $java = Versions::java($game);
         $same = $egg->id === $server->egg_id;
         $image = $same && $game === LoaderProfiles::game($server) ? $server->image : ($egg->docker_images["Java $java"] ?? null);
@@ -73,8 +85,7 @@ final class RuntimeSwitch
         return compact('kind', 'game', 'build', 'image') + [
             'egg' => $egg->uuid, 'revision' => self::revision($egg),
             'startup' => $same ? $server->startup : array_values($egg->startup_commands)[0],
-            'environment' => LoaderProfiles::environment($egg, $kind, $game, $build, $same ? LoaderProfiles::variables($server) : []),
-        ];
+        ] + compact('environment');
     }
 
     /** Everything needed to install the current software again. */

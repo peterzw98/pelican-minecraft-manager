@@ -14,7 +14,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use MinecraftManager\{CurseForge, Hangar, LoaderProfiles, Modrinth};
+use MinecraftManager\{CurseForge, Hangar, LoaderProfiles, Modrinth, Problem};
 use Throwable;
 
 abstract class CatalogPage extends ManagerPage implements HasTable
@@ -25,6 +25,8 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     private const PER_PAGE = 20;
 
     private bool $unreachable = false;
+
+    private bool $throttled = false;
 
     /** Project type shown in the catalog. */
     abstract protected function projectType(): string;
@@ -115,6 +117,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
             }, true)
             ->emptyStateIcon(TablerIcon::Packages)
             ->emptyStateHeading(fn () => trans('minecraft-manager::strings.empty.'.match (true) {
+                $this->throttled => 'throttled',
                 $this->unreachable => 'unreachable',
                 $this->activeTab === 'installed' => 'installed',
                 $this->game() === null => 'version',
@@ -131,7 +134,7 @@ abstract class CatalogPage extends ManagerPage implements HasTable
     private function entries(string $search, int $page): LengthAwarePaginator
     {
         $server = $this->server();
-        $this->unreachable = false;
+        $this->unreachable = $this->throttled = false;
         if ($this->activeTab === 'installed') {
             $entries = array_filter($this->installed(), fn (array $entry) => $search === ''
                 || mb_stripos($entry['title'], $search) !== false);
@@ -147,8 +150,9 @@ abstract class CatalogPage extends ManagerPage implements HasTable
             try {
                 $result = app(['curseforge' => CurseForge::class, 'hangar' => Hangar::class][$this->activeTab] ?? Modrinth::class)->search(mb_substr($search, 0, 70), $game ?: null,
                     LoaderProfiles::catalog($server), $this->projectType(), $page, self::PER_PAGE);
-            } catch (Throwable) {
+            } catch (Throwable $e) {
                 $this->unreachable = true;
+                $this->throttled = $e instanceof Problem && $e->data()['key'] === 'throttled';
             }
         }
 

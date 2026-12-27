@@ -183,3 +183,15 @@ Vier unabhängige Prüfungen des Codes (Sicherheit, Datenverlust, Kataloge, Bedi
 | WorldGuard auf Paper 1.21.8 mit Java 21 | WorldEdit wird jetzt gefunden. Abgelehnt, weil dessen Release Java 25 braucht. |
 
 Unterbrochenes Löschen, Umbenennen und Einspielen von Welten, ein verschwundener Backup-Auftrag und die mehrdeutigen Purpur-Versionen sind durch Tests mit nachgebildetem Wings abgedeckt.
+
+In 1.0.2 kam das wiederholte Entsperren dazu. Bei angehaltenem Wings blieb ein Auftrag in der Queue und entsperrte MM-Control, sobald Wings weiterlief.
+
+## Ergänzung zu 1.0.3
+
+Eine zweite Runde mit vier unabhängigen Prüfungen fand nichts, was den Einsatz verhindert. Die belegten Befunde sind behoben. Geprüft am 27.12.2026 in der Test-VM:
+
+| Ablauf | Ergebnis |
+|---|---|
+| Seite während eines Softwarewechsels | Paper 1.21.8 von Build 60 auf 59 und zurück. Die Seite blieb erreichbar und zeigte „Software wird installiert“, danach „Abgeschlossen“. |
+
+Nur mit nachgebildetem Wings oder am Code geprüft sind: Archive mit leerer tar-Prüfsumme, wiederholtes Entsperren, Einstellungsseite nach einem Ausfall des Nodes, liegen gebliebene Ordner, der Grund bei technischen Fehlern und die Ablehnung bei mehrdeutigen Purpur-Versionen und abweichenden Startdateien.

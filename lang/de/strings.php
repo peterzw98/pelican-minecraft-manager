@@ -48,6 +48,7 @@ return [
         'installed' => 'Nichts installiert',
         'version' => 'Keine feste Minecraft-Version eingestellt',
         'unreachable' => 'Derzeit nicht erreichbar',
+        'throttled' => 'Zu viele Abfragen. Warte eine Minute.',
     ],
 
     'actions' => [

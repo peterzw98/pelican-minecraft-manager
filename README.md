@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ergänzt die normale Na
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.2** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.3** für Pelican 1.0.1. Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -93,7 +93,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft.
 - Quilt-Server bekommen immer den neuesten Loader, weil das Egg keinen anderen anbietet.
 - Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab. Dasselbe gilt für Plugins, die Hangar nur auf eine fremde Seite verlinkt.
 - Nur stabile Releases. Gibt es ein Plugin, eine Mod oder eine Pflichtbibliothek nur als Beta, lässt sie sich nicht installieren. Verlangt eine Mod eine bestimmte ältere Fassung einer Bibliothek, wird sie neben der neuen abgelehnt.
-- Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Auch das Zurücksetzen nach einem gescheiterten Wechsel ist davon betroffen.
+- Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Das Plugin lehnt Softwarewechsel dort ab, weil es sie nicht zurücksetzen könnte.
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
 - Weltarchive bis 2 GiB und nur als zip. Prüfen und Entpacken dürfen je gut eine Minute dauern. Größere Welten gehören per SFTP auf den Server.
 - Gegenstände erscheinen mit Namen statt Bild, weil die Bilder Mojang gehören. Köpfe gibt es nur für Spieler mit Minecraft-Konto.

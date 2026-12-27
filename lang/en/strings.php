@@ -48,6 +48,7 @@ return [
         'installed' => 'Nothing installed',
         'version' => 'No fixed Minecraft version set',
         'unreachable' => 'Currently unreachable',
+        'throttled' => 'Too many requests. Wait a minute.',
     ],
 
     'actions' => [

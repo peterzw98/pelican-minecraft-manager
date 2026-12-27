@@ -2,7 +2,7 @@
 
 namespace MinecraftManager;
 
-use App\Enums\{ContainerStatus, SubuserPermission};
+use App\Enums\{ContainerStatus, ServerState, SubuserPermission};
 use App\Models\{Server, User};
 use App\Repositories\Daemon\{DaemonFileRepository, DaemonServerRepository};
 use Illuminate\Support\Facades\{Context, DB};
@@ -37,16 +37,19 @@ final class Operations
         return self::permitted($server, $user, isset($plan['runtime'])) && (!isset($plan['world']) || $user->can('minecraft.settings', $server));
     }
 
-    /** A failed installation must not hide the way out of an interrupted change. */
+    /** An installation that belongs to a change or failed must not hide its progress and the way out. */
     public static function recoverable(Server $server): bool
     {
-        return $server->isFailedInstall() && !$server->node->isUnderMaintenance() && $server->transfer === null && self::locked($server->uuid);
+        return !$server->isInstalled() && !$server->node->isUnderMaintenance() && $server->transfer === null && self::locked($server->uuid);
     }
 
     public static function guard(Server $server, User $user, array $plan): void
     {
         // Pelican remembers granted permissions in the context, which would travel along into the queued job.
         Context::forget(array_values(array_filter(array_keys(Context::all()), fn ($key) => str_starts_with($key, 'users.'))));
+        if ($server->status === ServerState::Installing) {
+            throw new Problem('conflict');
+        }
         if (!self::allowed($server, $user, $plan) || $server->uuid !== $plan['server'] || $user->id !== $plan['actor']) {
             throw new Problem('permission');
         }

@@ -92,6 +92,12 @@ try {
     Illuminate\Support\Facades\DB::table('mm_operations')->insert(['server'=>'server-a', 'active'=>'server-a', 'actor'=>71, 'request'=>'recover-test', 'state'=>'blocked', 'plan'=>'{}', 'created_at'=>now(), 'updated_at'=>now()]);
     check(MinecraftManager\Operations::permitted($server, $owner) && Software::canAccess(), 'failed installation leaves the way out open');
     rejects(fn () => MinecraftManager\Operations::basePlan($server, $owner, 'install'), 'but no further change');
+    $server->status = App\Enums\ServerState::Installing;
+    check(Software::canAccess() && MinecraftManager\Operations::permitted($server, $owner), 'own installation keeps the page and the way out open');
+    rejects(fn () => MinecraftManager\Operations::guard($server, $owner, ['server'=>'server-a', 'actor'=>71]), 'but no step of a change runs into an installation');
+    Illuminate\Support\Facades\DB::table('mm_operations')->where('request', 'recover-test')->update(['state'=>'writing']);
+    (new MinecraftManager\ApplyPlan(Illuminate\Support\Facades\DB::table('mm_operations')->where('request', 'recover-test')->value('id')))->failed(null);
+    check(str_contains(Illuminate\Support\Facades\DB::table('mm_operations')->where('request', 'recover-test')->value('plan'), 'technical'), 'technical failure has a reason');
     $server->status = App\Enums\ServerState::RestoringBackup;
     check(!MinecraftManager\Operations::permitted($server, $owner), 'a running restore stays closed');
     $server->status = null;
@@ -185,6 +191,27 @@ try {
         }
         return Http::response('', 204);
     }]);
+    // A small database of its own, because a server of the panel depends on many other rows.
+    $default = Illuminate\Support\Facades\DB::getDefaultConnection();
+    config(['database.connections.unlock'=>['driver'=>'sqlite', 'database'=>':memory:', 'prefix'=>'']]);
+    Illuminate\Support\Facades\DB::setDefaultConnection('unlock');
+    foreach (['servers'=>['uuid', 'node_id'], 'nodes'=>['scheme', 'fqdn', 'daemon_connect', 'daemon_listen', 'daemon_token']] as $table => $columns) {
+        Illuminate\Support\Facades\Schema::create($table, function ($blueprint) use ($columns) {
+            $blueprint->id();
+            array_map(fn ($column) => $blueprint->string($column)->nullable(), $columns);
+        });
+    }
+    Illuminate\Support\Facades\DB::table('nodes')->insert(['id'=>1, 'scheme'=>'http', 'fqdn'=>'unlock.test', 'daemon_connect'=>80, 'daemon_listen'=>80, 'daemon_token'=>encrypt('x')]);
+    Illuminate\Support\Facades\DB::table('servers')->insert(['id'=>11, 'uuid'=>'server-a', 'node_id'=>1]);
+    $answer = 500;
+    Http::fake(['*unlock.test*/sync' => function () use (&$answer) { return Http::response('', $answer); }]);
+    Illuminate\Support\Facades\Bus::fake([MinecraftManager\Unlock::class]);
+    MinecraftManager\Operations::unlock($server);
+    check(Illuminate\Support\Facades\Bus::dispatched(MinecraftManager\Unlock::class)->count() === 1, 'unlocking is repeated until the node confirms it');
+    $answer = 204;
+    MinecraftManager\Operations::unlock($server);
+    check(Illuminate\Support\Facades\Bus::dispatched(MinecraftManager\Unlock::class)->count() === 1, 'unlocking is repeated until the node confirms it');
+    Illuminate\Support\Facades\DB::setDefaultConnection($default);
     $worlds = ['server.properties'=>"motd=A\nlevel-name=world\n", 'world'=>null, 'world/level.dat'=>'x', 'world_nether'=>null, 'world_nether/level.dat'=>'n', 'new.zip'=>'zip'];
     $world = fn (string $do, string $name = 'world', string $to = '') => ['do'=>$do, 'name'=>$name, 'to'=>$to, 'folders'=>$name === 'world' ? ['world', 'world_nether'] : [],
         'active'=>'world', 'server'=>'server-a', 'temporary'=>'mm-import-12345678'];
@@ -220,6 +247,24 @@ try {
     $wings->tree = $staged;
     check(MinecraftManager\Worlds::undo($server, $world('import', 'new.zip', 'fresh')) && $same($worlds), 'interrupted import keeps the archive');
     $wings->tree = $worlds;
+    $wings->createDirectory('mm-delete-12345678', '/');
+    check(MinecraftManager\Worlds::leftover($server, $world('delete')) === 'mm-delete-12345678', 'leftover folder is named');
+    $wings->tree = $staged;
+    $wings->failing = true;
+    check(MinecraftManager\Worlds::undo($server, $world('import', 'new.zip', 'fresh')), 'a folder that cannot be deleted does not block the way back');
+    $wings->failing = false;
+    $wings->tree = $worlds;
+    $offline = new class extends DaemonFileRepository {
+        public function getDirectory(string $path): array { throw new RuntimeException('offline'); }
+    };
+    app()->instance(DaemonFileRepository::class, $offline);
+    $page = Livewire::test(GameSettings::class);
+    check($page->get('unreachable') && $page->get('known') === [], 'settings without the node');
+    app()->instance(DaemonFileRepository::class, $wings);
+    $page->call('$refresh');
+    check(!$page->get('unreachable') && $page->get('data.motd') === 'A' && str_contains($page->html(), 'world_nether'), 'settings come back by themselves');
+    Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://api.purpurmc.org/v2/purpur'), ['versions'=>['1.21.1', '1.21.4', '1.21.10']], 60);
+    check(MinecraftManager\Versions::ambiguous('1.21.1') && !MinecraftManager\Versions::ambiguous('1.21.4'), 'Purpur version that cannot be installed again');
     $page = Livewire::test(GameSettings::class);
     check(str_contains($page->html(), 'world_nether') && str_contains($page->html(), 'motd'), 'settings page lists worlds');
     check(!MinecraftManager\Operations::allowed($server, (new User)->forceFill(['id'=>75]), ['world'=>[]]), 'worlds need the permission for settings');

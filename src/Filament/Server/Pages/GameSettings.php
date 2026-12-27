@@ -57,6 +57,8 @@ class GameSettings extends ManagerPage
     #[Locked]
     public ?string $active = null;
 
+    private bool $tried = false;
+
     /** Last change the list of worlds already contains. */
     #[Locked]
     public ?string $seen = null;
@@ -99,6 +101,15 @@ class GameSettings extends ManagerPage
     {
         $this->server();
         $this->load();
+        $this->tried = true;
+    }
+
+    /** Fetches the settings once the node answers again. The form cannot be filled while the page is being built. */
+    public function rendering(): void
+    {
+        if ($this->unreachable && $this->known === [] && !$this->tried) {
+            $this->load();
+        }
     }
 
     private function refreshWorlds(): void
@@ -110,12 +121,19 @@ class GameSettings extends ManagerPage
             try {
                 $this->worlds = Worlds::list($this->server());
                 $this->active = Worlds::active($fs, array_column($fs->getDirectory('/'), 'name'));
+                $this->unreachable = $this->unreachable && $this->known === [];
             } catch (Throwable $e) {
                 report($e);
                 $this->unreachable = true;
                 $this->seen = null;
             }
         }
+    }
+
+    /** Tries again by itself, otherwise the old list would stay after a change. */
+    protected function pollingInterval(): ?string
+    {
+        return $this->unreachable ? '15s' : parent::pollingInterval();
     }
 
     private function changeable(): bool
@@ -240,7 +258,7 @@ class GameSettings extends ManagerPage
             TextEntry::make('missing')
                 ->hiddenLabel()
                 ->state(fn () => trans('minecraft-manager::strings.'.($this->unreachable ? 'notifications.unavailable' : 'settings.missing')))
-                ->visible(fn () => $this->known === []),
+                ->visible(fn () => $this->known === [] || $this->unreachable),
             EmbeddedSchema::make('form'),
             Section::make(trans('minecraft-manager::strings.worlds.title'))
                 ->key('worlds')

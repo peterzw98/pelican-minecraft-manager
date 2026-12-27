@@ -198,7 +198,7 @@ final class ApplyPlan implements ShouldQueue
         }
         if (isset($plan['world'])) {
             Worlds::apply($server, $plan['world'], $plan['game']);
-            $this->finish('done', $plan);
+            $this->finishWorld($server, 'done', $plan);
 
             return;
         }
@@ -214,7 +214,7 @@ final class ApplyPlan implements ShouldQueue
     {
         $server = Server::where('uuid', $plan['server'])->firstOrFail();
         if (isset($plan['world'])) {
-            $this->finish(Worlds::undo($server, $plan['world']) ? 'reverted' : 'done', $plan);
+            $this->finishWorld($server, Worlds::undo($server, $plan['world']) ? 'reverted' : 'done', $plan);
 
             return;
         }
@@ -232,6 +232,16 @@ final class ApplyPlan implements ShouldQueue
             return;
         }
         $this->finish('reverted', $plan);
+    }
+
+    /** Names a folder that is still there. A reason that was already found is more important. */
+    private function finishWorld(Server $server, string $state, array $plan): void
+    {
+        if (($plan['error']['key'] ?? 'technical') === 'technical' && $folder = Worlds::leftover($server, $plan['world'])) {
+            $plan['error'] = (new Problem('world_leftover', ['folder' => $folder]))->data();
+            $this->row()->update(['plan' => json_encode($plan, JSON_THROW_ON_ERROR)]);
+        }
+        $this->finish($state, $plan);
     }
 
     private function reinstall(array $plan): void
@@ -274,6 +284,7 @@ final class ApplyPlan implements ShouldQueue
         if ($error instanceof DomainException) {
             $plan['error'] = $error instanceof Problem ? $error->data() : $error->getMessage();
         }
+        $plan['error'] ??= (new Problem('technical'))->data();
         if (in_array($row->state, ['installing', 'writing'], true)) {
             $this->phase('rollback', $plan);
             dispatch((new self($this->operation))->delay(3));

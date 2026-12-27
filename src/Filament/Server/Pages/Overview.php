@@ -438,6 +438,7 @@ class Overview extends ManagerPage implements HasTable
         try {
             $backup = app(InitiateBackupService::class)->handle($this->server());
             Activity::event('server:backup.start')->subject($backup)->property(['name' => $backup->name, 'locked' => false])->log();
+            $this->dispatch('refresh-sidebar');
             Notification::make()->title(trans('server/backup.actions.create.notification_success'))->success()->send();
         } catch (HttpException) {
             $this->fail(trans('minecraft-manager::strings.overview.backup_wait'), 'warning');

@@ -540,10 +540,14 @@ try {
     $sent = fn (string $path) => Http::recorded(fn ($request) => str_ends_with($request->url(), $path))->map(fn ($pair) => $pair[0]->data())->values()->all();
     $page->set('command', "say a\nstop")->call('sendCommand');
     check(($sent('/commands')[0]['commands'] ?? null) === ['say a stop'] && $page->get('command') === null, 'a line break does not start a second command');
+    check(!str_contains($html, 'minecraft-manager::'), 'no missing text while running');
+    $page->call('mountAction', 'exclude_kick', [], ['table'=>true, 'recordKey'=>'069a79f4-44e9-4726-a5be-fca90e38aaf5'])->call('callMountedAction');
+    check(($sent('/commands')[1]['commands'][0] ?? null) === 'kick Notch', 'player command from the overview');
     $page->call('mountAction', 'exclude_stop');
     check(($sent('/power')[0]['action'] ?? null) === 'stop', 'stop button');
     $answers('offline', ['You need to agree to the EULA in order to run the server.']);
     $page = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class)->call('load');
+    check(!str_contains($page->html(), 'minecraft-manager::'), 'no missing text while stopped');
     check(str_contains($page->html(), 'Zuletzt gespielt') && str_contains($page->html(), 'Notch') && str_contains($page->html(), 'Minecraft-EULA akzeptiert'), 'overview of a stopped server');
     check($offers($page, 'exclude_start') && !$offers($page, 'exclude_stop'), 'buttons of a stopped server');
     try {
@@ -551,6 +555,15 @@ try {
     } catch (Throwable) {
     }
     check($sent('/commands') === [], 'no command to a stopped server');
+
+    // Node without an answer
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::fake(fn () => throw new Illuminate\Http\Client\ConnectionException('down'));
+    cache()->forget('servers.server-a.resources');
+    $page = Livewire::test(MinecraftManager\Filament\Server\Pages\Overview::class)->call('load');
+    $html = $page->html();
+    check(str_contains($html, trans('minecraft-manager::strings.empty.unreachable')) && !str_contains($html, 'minecraft-manager::'), 'overview opens while the node is down');
+    check(!$offers($page, 'exclude_start') && !$offers($page, 'exclude_stop') && !$offers($page, 'exclude_kill'), 'no power buttons without a state');
 
     // Everyone sees only what their permissions allow
     $guest = (new User)->forceFill(['id'=>90]);
@@ -601,6 +614,10 @@ try {
     $variables = $server->variables;
     $server->setRelation('variables', collect([(object)['env_variable'=>'DL_VERSION', 'server_value'=>'1.21.4']]));
     check(Plugins::canAccess() && !Mods::canAccess() && MinecraftManager\LoaderProfiles::game($server) === '1.21.4', 'Spigot shows plugins');
+    $operations = fn () => Illuminate\Support\Facades\DB::table('mm_operations');
+    $row = $operations()->insertGetId(['server'=>'server-a', 'active'=>null, 'actor'=>71, 'request'=>'badge-test', 'state'=>'done', 'plan'=>json_encode(['after'=>$inventory]), 'created_at'=>now(), 'updated_at'=>now()]);
+    check(Plugins::getNavigationBadge() === '1', 'menu shows the number of updates');
+    $operations()->where('id', $row)->delete();
     check(!isset(MinecraftManager\LoaderProfiles::targets()['spigot']), 'no switch to Spigot');
     $answers('offline');
     Http::fake(['https://api.modrinth.com/*' => Http::response(['hits'=>[], 'total_hits'=>0])]);
@@ -707,6 +724,8 @@ try {
     check(isset($options[$eggs['Paper A']], $options[$eggs['Forge']]) && !isset($options[$eggs['Rust']]), 'only minecraft eggs offered');
     $choose(['paper' => [$eggs['Paper A'], $eggs['Paper B']], 'forge' => [$eggs['Forge']]]);
     check($stored()['MM_PAPER_EGGS'] === $eggs['Paper A'].','.$eggs['Paper B'] && $stored()['MM_FORGE_EGG'] === $eggs['Forge'] && $stored()['MM_QUILT_EGG'] === '', 'eggs saved');
+    $choose(['spigot' => [$eggs['Paper A']], 'paper' => []]);
+    check($stored()['MM_SPIGOT_EGG'] === $eggs['Paper A'], 'Spigot egg saved');
     check($refuses(['paper' => [$eggs['Paper A']], 'forge' => [$eggs['Paper A']]]), 'one egg for two kinds of software refused');
     check($refuses(['paper' => [$eggs['Rust']]]) && $refuses(['paper' => ["x\nAPP_KEY=y"]]), 'other values refused');
     $eggsBefore = config('minecraft-manager.eggs');

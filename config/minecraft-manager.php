@@ -11,6 +11,8 @@ return [
     'eggs' => $eggs,
     // Where the settings in the plugin list store the eggs
     'egg_variables' => $variables,
+    // Pictures of items, loaded from Mojang and from the mods on the server
+    'images' => (bool) env('MM_ITEM_IMAGES', false),
     'curseforge' => [
         'key' => env('MM_CURSEFORGE_KEY', ''),
         // Public mirror by a third party, only used without a key.

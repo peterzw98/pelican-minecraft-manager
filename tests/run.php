@@ -110,7 +110,7 @@ try {
     check($problem->data() === ['key'=>'dependency_failed', 'replace'=>['name'=>'Balm', 'reason'=>['key'=>'no_release', 'replace'=>[]]]], 'the missing library is named');
 }
 
-foreach (['Modrinth', 'Versions', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'Worlds'] as $class) {
+foreach (['Modrinth', 'Versions', 'LoaderPack', 'Files', 'Nbt', 'Properties', 'Players', 'ItemModel', 'Worlds'] as $class) {
     require_once __DIR__."/../src/$class.php";
 }
 use MinecraftManager\{Files, LoaderPack, LoaderProfiles, Nbt, Players, Properties, Versions};
@@ -178,7 +178,7 @@ $read = Nbt::read(gzencode($nbt));
 check($read['Seed'] === -5 && $read === Nbt::read($nbt), 'binary data');
 $player = Players::describe($read);
 check($player['health'] === 15.5 && $player['position'] === [-2, 64, 2] && $player['level'] === 7, 'player values');
-check(array_map(count(...), $player['items']) === ['hotbar'=>1, 'armor'=>2, 'offhand'=>1], 'player items');
+check(array_map(count(...), $player['items']) === ['hotbar'=>1, 'armor'=>2, 'offhand'=>1] && array_column($player['items']['armor'], 'slot') === [103, 'feet'], 'player items');
 foreach (['truncated'=>substr($nbt, 0, -9), 'negative length'=>"\x0a\0\0\x07\0\1a\xff\xff\xff\xff", 'nesting'=>"\x0a\0\0".str_repeat("\x0a\0\0", 200)] as $name=>$broken) {
     try {
         Nbt::read($broken);
@@ -297,6 +297,45 @@ $skin = function (int $width, int $height): string {
 };
 $face = imagecreatefromstring(base64_decode(substr(Players::head($skin(64, 64)), 22)));
 check(imagesx($face) === 32 && (imagecolorat($face, 16, 16) & 0xffffff) === 0x00ff00, 'head from a skin');
+$body = imagecreatefromstring(Players::body($skin(64, 64)));
+check(imagesx($body) === 16 && imagesy($body) === 32 && (imagecolorat($body, 8, 4) & 0xffffff) === 0x00ff00 && Players::body($skin(4096, 64)) === null, 'player figure from a skin');
+$pixel = function (int $width, int $height, int ...$colors) {
+    $image = imagecreatetruecolor($width, $height);
+    foreach ($colors as $row => $color) {
+        imagefilledrectangle($image, 0, $row * $width, $width - 1, ($row + 1) * $width - 1, $color);
+    }
+    ob_start();
+    imagepng($image);
+
+    return ob_get_clean();
+};
+$cube = ['elements'=>[['from'=>[0, 0, 0], 'to'=>[16, 16, 16], 'faces'=>array_fill_keys(['up', 'down', 'north', 'south', 'west', 'east'], ['texture'=>'#all', 'tintindex'=>0])]],
+    'display'=>['gui'=>['rotation'=>[30, 225, 0], 'scale'=>[.625, .625, .625]]]];
+$assets = [
+    'mod/models/item/gem.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:item/gem']], 'mod/textures/item/gem.png'=>$pixel(16, 32, 0xff0000, 0x0000ff),
+    'minecraft/models/block/cube.json'=>$cube, 'mod/models/item/ore.json'=>['parent'=>'minecraft:block/cube', 'textures'=>['all'=>'other', 'other'=>'mod:item/gem']],
+    'mod/items/bow.json'=>['model'=>['type'=>'minecraft:condition', 'on_true'=>[], 'on_false'=>['type'=>'range_dispatch', 'entries'=>[], 'fallback'=>['type'=>'model', 'model'=>'mod:item/gem', 'tints'=>[['type'=>'constant', 'value'=>-16711936]]]]]],
+    'mod/models/item/loop.json'=>['parent'=>'mod:item/loop'], 'mod/models/item/out.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:../../secret']],
+    'mod/models/item/huge.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:item/huge']], 'mod/textures/item/huge.png'=>$pixel(2048, 1),
+    'mod/models/item/slow.json'=>['elements'=>array_fill(0, 500, ['from'=>[-99, -99, 0], 'to'=>[99, 99, 1]] + $cube['elements'][0]), 'textures'=>['all'=>'mod:item/gem']],
+    'mod/models/item/broken.json'=>['elements'=>[['from'=>'x', 'faces'=>['up'=>['texture'=>[]]]]]],
+];
+$asked = [];
+$items = new MinecraftManager\ItemModel(function (string $path) use ($assets, &$asked) {
+    $asked[] = $path;
+    $file = $assets[substr($path, 7)] ?? null;
+
+    return is_array($file) ? json_encode($file) : $file;
+});
+$at = fn (?string $png, int $x, int $y) => imagecolorat(imagecreatefromstring((string) $png), $x, $y);
+check($at($items->draw('mod:gem'), 32, 60) === 0xff0000, 'flat item shows the first picture of an animation');
+$ore = $items->draw('mod:ore');
+check($at($ore, 32, 14) >> 16 === 255 && $at($ore, 18, 40) >> 16 < 210 && $at($ore, 18, 40) !== $at($ore, 46, 40) && $at($ore, 1, 1) >> 24 === 127, 'block with three visible sides');
+check($items->exists('mod:bow') && ($at($items->draw('mod:bow'), 32, 32) & 0xffffff) === 0, 'plain variant of an item file and its color');
+check(!$items->exists('mod:none') && $items->draw('mod:none') === null && $items->draw('mod:loop') === null && $items->draw('mod:huge') === null && $items->draw('mod:broken') === null, 'no picture instead of an error');
+$start = microtime(true);
+check($items->draw('mod:slow') === null && microtime(true) - $start < 5, 'work for one item is limited');
+check($items->draw('mod:out') === null && $items->draw('../x:y') === null && !array_filter($asked, fn ($path) => str_contains($path, '..')), 'only valid names are read');
 check(Players::head($skin(4096, 64)) === null && Players::head('') === null && Players::head('<svg/>') === null, 'no head from other files');
 $block = str_pad(str_pad("PK\x03\x04", 300, "\0")."\x80\x80\x80\xDE", 512, "\0");
 check(MinecraftManager\Worlds::tar($block) && MinecraftManager\Worlds::tar(substr_replace($block, '0', 148, 1)), 'tar with an empty checksum');

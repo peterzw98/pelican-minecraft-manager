@@ -230,3 +230,16 @@ Geprüft am 27.12.2026 in der Test-VM, zusätzlich durch vier unabhängige Prüf
 Dabei gefunden und behoben: Beim Zurücksetzen konnten ein eigener Ordner `server` und Dateien mit dem Namen einer Pack-Datei verloren gehen. Verknüpfte Welten blieben aktiv. Packs wurden abgelehnt, obwohl es sie für andere Software gab. Das Menü blieb nach dem Wechsel veraltet.
 
 Nicht geprüft: Purpur und Vanilla als Ausgangspunkt in der VM, NeoForge- und Quilt-Packs von Paper aus nur als Vorschau, ein installierter und laufender FTB-Server.
+
+## Ergänzung nach 1.0.8: Inventar wie im Spiel
+
+Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. Der Spieler und sein Inventar waren künstlich erzeugt, die acht Mods echt.
+
+| Ablauf | Ergebnis |
+|---|---|
+| Ansicht ohne Originalbilder | Inventar, Figur, Herzen, Hunger und Erfahrung erscheinen, Gegenstände mit Kürzel und Namen. |
+| Schalter im Zahnrad, danach dieselbe Ansicht | Bilder nach 3 Sekunden Hintergrundarbeit, ohne Neuladen. Auch AE2, dessen Dateiname nicht zur Kennung passt. |
+| Darstellung auf 375 Pixel Breite | Kein seitliches Scrollen. |
+| Alle Gegenstände von 1.21.1 und 26.4.1 gezeichnet | Je über 1.600 Bilder, keines dauerte länger als 0,03 Sekunden. Ohne Bild bleiben Truhen, Shulkerkisten, Banner, Köpfe, Schild und in 1.21.1 Betten. |
+
+Nicht geprüft: ein großes Modpack mit Hunderten Mods, ein echter Spielstand, Versionen vor 1.21.1.

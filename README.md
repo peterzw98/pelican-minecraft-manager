@@ -19,7 +19,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Mi
 - **Server-Software** wechselt Software, Minecraft-Version und Build und wählt das passende Java-Image.
 - **Spieleinstellungen** ändert die gängigen Werte der `server.properties`. Welten lassen sich dort aktivieren, umbenennen, löschen und aus einem zip-Archiv einspielen.
 - **Sonstige Server** wie FTB oder Technic bekommen Übersicht, Menü, Spieler und Spieleinstellungen. Installation und Updates bleiben Sache ihres Eggs. Ihre Eggs wählst du im Zahnrad unter „Sonstige Minecraft-Server“ aus. Auch sie brauchen das Tag `minecraft`.
-- **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt gespeicherte Werte samt Inventar und die letzten Besuche laut Server-Log.
+- **Spieler** verwaltet Whitelist, Operatoren und Sperren und zeigt das gespeicherte Inventar wie im Spiel, mit Herzen, Hunger, Erfahrung und Endertruhe, dazu die letzten Besuche laut Server-Log.
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
@@ -43,10 +43,11 @@ Nach einem Update des Plugins oder geänderten Variablen starten die Queue-Worke
 | `MM_PURPUR_EGG`, `MM_SPIGOT_EGG`, `MM_VANILLA_EGG`, `MM_FABRIC_EGG`, `MM_QUILT_EGG`, `MM_FORGE_EGG`, `MM_NEOFORGE_EGG` | UUIDs der übrigen Eggs |
 | `MM_MISC_EGGS` | UUIDs sonstiger Minecraft-Eggs, die nur das neue Design bekommen |
 | `MM_CURSEFORGE_KEY` | Eigener API-Schlüssel für CurseForge, optional |
+| `MM_ITEM_IMAGES` | `true` lädt Originalbilder der Gegenstände von Mojang und aus den Mods des Servers, Standard ist `false` |
 | `MM_CURSEFORGE_MIRROR` | `true` erlaubt CurseForge ohne Schlüssel über einen öffentlichen Spiegel, Standard ist `false` |
 | `QUEUE_CONNECTION` | Muss `database` sein. |
 
-Die Eggs und den CurseForge-Schlüssel stellst du im Adminbereich unter Plugins über das Zahnrad ein. Pelican speichert sie in der `.env` des Panels. Ist ein Wert schon in der Umgebung des Containers gesetzt, gilt dieser und das Feld ist gesperrt. `MM_CURSEFORGE_MIRROR` und `QUEUE_CONNECTION` lassen sich nur in der Umgebung setzen, danach den Konfigurationscache leeren.
+Die Eggs, den CurseForge-Schlüssel und die Bilder der Gegenstände stellst du im Adminbereich unter Plugins über das Zahnrad ein. Pelican speichert sie in der `.env` des Panels. Ist ein Wert schon in der Umgebung des Containers gesetzt, gilt dieser und das Feld ist gesperrt. `MM_CURSEFORGE_MIRROR` und `QUEUE_CONNECTION` lassen sich nur in der Umgebung setzen, danach den Konfigurationscache leeren.
 
 Stehen die Variablen nur in der Datei `.env`, darf das Panel keinen Konfigurationscache verwenden (`php artisan config:cache` oder `optimize`). Laravel liest die Datei dann nicht mehr, und alle Seiten des Plugins verschwinden. `php artisan config:clear` behebt das. Das offizielle Docker-Image legt keinen solchen Cache an.
 
@@ -108,7 +109,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft. Die Übersicht brauc
 - Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Das Plugin lehnt Softwarewechsel dort ab, weil es sie nicht zurücksetzen könnte.
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
 - Weltarchive bis 2 GiB und nur als zip. Prüfen und Entpacken dürfen je gut eine Minute dauern. Größere Welten gehören per SFTP auf den Server.
-- Gegenstände erscheinen mit Namen statt Bild, weil die Bilder Mojang gehören. Köpfe gibt es nur für Spieler mit Minecraft-Konto.
+- Bilder der Gegenstände gehören Mojang und den Mod-Autoren und liegen dem Plugin nicht bei. Ohne den Schalter im Zahnrad erscheinen nur Namen. Mit ihm fehlen Bilder für Gegenstände, die das Spiel mit eigenem Code zeichnet, etwa Truhen, Schilde, Banner und Köpfe, ebenso Verzauberungen, Haltbarkeit und Zusatzplätze von Mods. Die Namen sind englisch. Köpfe und Figuren gibt es nur für Spieler mit Minecraft-Konto.
 
 ## Tests
 

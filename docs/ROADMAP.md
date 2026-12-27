@@ -9,7 +9,7 @@
 | P2 Plugins | Fertig | Nichts Wesentliches |
 | P3 Software | Fertig | Nichts Wesentliches |
 | P4 Mods und Packs | Fertig | CurseForge mit eigenem Schlüssel gegen die echte API |
-| P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Bilder der Gegenstände entfallen aus rechtlichen Gründen. |
+| P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Truhen, Schilde und Banner haben noch kein Bild. |
 | P6 Ausbau | Hangar, Spigot-Server und Oberfläche für sonstige Eggs wie FTB fertig | Wechsel zu Spigot, Companion, FTB-Katalog. Nicht geplant. |
 | Übersicht und Menü | Fertig | Mit echten Spielern noch nicht geprüft |
 
@@ -37,7 +37,7 @@ Die Reihenfolge richtet sich nach Risiko und prüfbarem Kundennutzen. Die Archit
 | Online-Status, Historie, Skin und UUID | Mittel | Keine vollständige rückwirkende Login-Historie aus Dateien |
 | Gespeicherte Werte, Rüstung, Inventar und Endertruhe | Mittel | Versionsadapter, fehlende Tags und zusätzliche Mod-Slots |
 | Live-Werte und vollständige Spielerliste | Bedingt, groß | Verlässliche Live-Quelle je Servertyp nötig |
-| Mod-Texturen | Teilweise machbar, groß | Fehlende Clientressourcen, dynamische Modelle und Rechte |
+| Mod-Texturen | Umgesetzt für Modelle aus Dateien | Fehlende Clientressourcen, dynamische Modelle und Rechte |
 | Whitelist, OP, Kick, Ban und Spielmodus | Hoch für geprüfte Befehle, mittel | Zielidentität, Einzelrechte und Rückmeldung |
 | Welten, Konfiguration und Migration | Lesend hoch, schreibend bedingt | Dimensionspfade, externe Daten und konkurrierende Änderungen |
 | Backup und Rollback | Für abgegrenzte Dateien gut, systemweit bedingt | Ein Dateibackup allein sichert keine externen Datenbanken und Panelwerte |

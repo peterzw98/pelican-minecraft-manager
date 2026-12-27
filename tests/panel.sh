@@ -8,7 +8,7 @@ ${ENGINE:-podman} run --rm --network none --entrypoint sh \
         touch /tmp/test.sqlite
         php artisan migrate --force >/dev/null
         mkdir plugins/minecraft-manager
-        cp -r /mm/database /mm/src /mm/lang /mm/config /mm/plugin.json plugins/minecraft-manager/
+        cp -r /mm/database /mm/resources /mm/src /mm/lang /mm/config /mm/plugin.json plugins/minecraft-manager/
         php artisan p:plugin:install minecraft-manager
         php /mm/tests/panel.php & tests=$!
         php artisan p:plugin:list

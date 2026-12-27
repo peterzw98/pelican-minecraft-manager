@@ -14,8 +14,10 @@ use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\View;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use MinecraftManager\ItemImages;
 use MinecraftManager\Players as Roster;
 use Throwable;
 
@@ -65,28 +67,24 @@ trait ManagesPlayers
             ->visible(fn (array $record) => $record['saved'] !== null)
             ->modalHeading(fn (array $record) => $record['name'] ?? $record['uuid'])
             ->modalDescription(fn (array $record) => trans('minecraft-manager::strings.players.as_of', ['time' => Carbon::parse($record['saved'])->diffForHumans()]))
+            ->modalWidth('2xl')
             ->modalSubmitAction(false)
             ->modalCancelActionLabel($text('close'))
             ->schema(function (array $record) use ($text) {
                 try {
-                    $details = Roster::details($this->server(), $record['uuid']);
+                    // The dialog refreshes itself while pictures are loading, which should not read the files again.
+                    [$details, $visits] = Cache::remember('mm:player:'.$this->server()->uuid.":{$record['uuid']}:{$record['saved']}", 120, fn () => [
+                        Roster::details($this->server(), $record['uuid']),
+                        $record['name'] === null ? [] : rescue(fn () => Roster::visits($this->server(), $record['name']), []),
+                    ]);
                 } catch (DomainException $e) {
                     return [TextEntry::make('error')->hiddenLabel()->state($e->getMessage())];
                 }
-                $entries = [];
-                foreach (['health' => fn ($value) => round($value / 2, 1).' / 10', 'food' => fn ($value) => ($value / 2).' / 10', 'level' => strval(...),
-                    'mode' => fn ($value) => trans('minecraft-manager::strings.settings.options.'.(['survival', 'creative', 'adventure', 'spectator'][$value] ?? 'survival'))] as $key => $format) {
-                    $entries[] = TextEntry::make($key)->label($text($key))->placeholder('–')->state($details[$key] === null ? null : $format($details[$key]));
-                }
-                $sections = [Grid::make(['default' => 2, 'sm' => 4])->schema($entries),
-                    TextEntry::make('position')->label($text('position'))->placeholder('–')
-                        ->state($details['position'] ? implode(' / ', $details['position']).' ('.$details['dimension'].')' : null)];
-                foreach ($details['items'] as $group => $items) {
-                    $sections[] = TextEntry::make("items_$group")->label($text("items.$group"))->badge()->color('gray')
-                        ->state(array_map(fn (array $item) => $item['count'].'× '.str_replace('minecraft:', '', $item['id']), $items));
-                }
-
-                $visits = $record['name'] === null ? [] : rescue(fn () => Roster::visits($this->server(), $record['name']), []);
+                ['items' => $images, 'parts' => $parts, 'loading' => $loading] = ItemImages::for($this->server(), array_column(array_merge(...array_values($details['items'])), 'id'));
+                $mode = ['survival', 'creative', 'adventure', 'spectator'][$details['mode'] ?? -1] ?? null;
+                $figure = rescue(fn () => Roster::heads([$record['uuid']], 'body')[$record['uuid']] ?? null);
+                $sections = [View::make('minecraft-manager::inventory')->viewData(compact('details', 'images', 'parts', 'loading', 'figure')
+                    + ['mode' => $mode ? trans("minecraft-manager::strings.settings.options.$mode") : null])];
                 $sections[] = TextEntry::make('visits')->label($text('visits'))->placeholder($text('no_visits'))->listWithLineBreaks()
                     ->state(array_map(fn (array $visit) => $visit['date'].'  '.$visit['joined'].' – '.($visit['left'] ?? '?'), $visits));
 

@@ -791,6 +791,15 @@ try {
 
         return false;
     };
+    $switch = function (bool $on) use ($form, $settings) {
+        $schema = $form();
+        $schema->fill(['images' => $on]);
+        $settings->saveSettings($schema->getState());
+    };
+    $switch(true);
+    check($stored()['MM_ITEM_IMAGES'] === 'true', 'pictures switched on');
+    $switch(false);
+    check($stored()['MM_ITEM_IMAGES'] === 'false' && $settings->getSettingsFormData()['images'] === false, 'pictures switched off');
     $options = $form()->getFlatFields(withHidden: true)['eggs.paper']->getOptions();
     check(isset($options[$eggs['Paper A']], $options[$eggs['Forge']]) && !isset($options[$eggs['Rust']]), 'only minecraft eggs offered');
     $choose(['paper' => [$eggs['Paper A'], $eggs['Paper B']], 'forge' => [$eggs['Forge']]]);
@@ -813,6 +822,7 @@ try {
     DB::table('eggs')->whereIn('uuid', $eggs)->delete();
     $envBefore === null ? unlink($envFile) : file_put_contents($envFile, $envBefore);
     require __DIR__.'/apply.php';
+    require __DIR__.'/items.php';
     echo "Panel smoke OK\n";
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage()."\n".$e->getFile().':'.$e->getLine()."\n".substr($e->getTraceAsString(), 0, 900)."\n");

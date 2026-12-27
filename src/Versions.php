@@ -110,6 +110,18 @@ final class Versions
         return (int) $java;
     }
 
+    /** Archive of the game with its pictures. An unknown version gets those of the newest one. */
+    public static function client(string $game): array
+    {
+        $releases = self::releases();
+        $file = self::get($releases[$game] ?? reset($releases))['downloads']['client'];
+        if (!str_starts_with($file['url'], 'https://piston-data.mojang.com/') || !preg_match('/\A[0-9a-f]{40}\z/', $file['sha1']) || $file['size'] > 157286400) {
+            throw new Problem('game_unknown', ['game' => $game]);
+        }
+
+        return ['url' => $file['url'], 'size' => $file['size'], 'hash' => $file['sha1']];
+    }
+
     /** 21.1.268 belongs to Minecraft 1.21.1, 26.4.1.5 to 26.4.1. */
     public static function neoforgeGame(string $build): string
     {

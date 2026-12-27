@@ -1,6 +1,6 @@
 # Spielerverwaltung und Inventar
 
-Umgesetzt sind die Spielerliste aus Whitelist, OP- und Bannliste und gespeicherten Daten, die Abfrage der Online-Spieler über `list`, die Moderation über Konsolenbefehle und die Ansicht der gespeicherten Werte samt Inventar mit Item-IDs. Seit 1.0.0 kommen die Köpfe der Spieler und ihre letzten Besuche dazu. Die Besuche stammen aus `logs/latest.log` und den fünf neuesten archivierten Logs. Live-Werte, Texturen der Gegenstände und ein Companion sind nicht umgesetzt und unten nur beschrieben.
+Umgesetzt sind die Spielerliste aus Whitelist, OP- und Bannliste und gespeicherten Daten, die Abfrage der Online-Spieler über `list`, die Moderation über Konsolenbefehle und die Ansicht der gespeicherten Werte samt Inventar. Seit 1.0.0 kommen die Köpfe der Spieler und ihre letzten Besuche dazu. Die Besuche stammen aus `logs/latest.log` und den fünf neuesten archivierten Logs. Das Inventar sieht aus wie im Spiel und zeigt auf Wunsch Originalbilder. Live-Werte und ein Companion sind nicht umgesetzt und unten nur beschrieben.
 
 ## Was ist wirklich live?
 
@@ -23,6 +23,8 @@ Ein gemeinsamer Lesevertrag liefert je Feld Wert, Quelle, Zeitpunkt und Gültigk
 4. Ansicht mit neun Spalten, drei Hauptreihen und separater Schnellleiste. Rüstung und Nebenhand daneben, Endertruhe als eigener Reiter. Je Slot Zahl, lesbarer Name, technische ID und zulässige Details. „Daten fehlen“ optisch von einem leeren Slot unterscheiden.
 
 ## Texturen und Grenzen
+
+`ItemModel` zeichnet Gegenstände aus Itemdefinition, Modell und Textur, `ItemImages` lädt die Archive im Hintergrund. Die folgenden Absätze beschreiben den Plan dahinter. Ressourcenpakete werden nicht ausgewertet.
 
 Erste Stufe ist ein lesbares Raster mit Ersatzsymbol und Item-ID. Zweite Stufe ist eine isolierte Auswertung freigegebener Ressourcenpakete und Mod-JARs als Archive, ohne Klassen zu laden. Namespace, Itemdefinition, Modell, Elternmodell und Texturebene verfolgen. Beispiele sind assets/{namespace}/items und textures/item. [Fabric dokumentiert das Zusammenspiel](https://docs.fabricmc.net/develop/items/first-item). Reihenfolge der Packs berücksichtigen, Referenzzyklen begrenzen, PNG-Abmessungen vor Dekodierung prüfen. Nur zulässige Vorschaubilder lokal nach Server, Pack-Hash, Item-ID und Modellvariante cachen.
 

@@ -8,7 +8,7 @@ use App\Models\Egg;
 use App\Traits\EnvironmentWriterTrait;
 use Closure;
 use Filament\Contracts\Plugin;
-use Filament\Forms\Components\{Select, TextInput};
+use Filament\Forms\Components\{Select, TextInput, Toggle};
 use Filament\Notifications\Notification;
 use Filament\Panel;
 use Filament\Schemas\Components\Section;
@@ -41,6 +41,7 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
             // Eggs that were deleted or lost their tag have no effect and cannot be shown.
             'eggs' => array_map(fn ($uuids) => array_values(array_intersect($uuids, $eggs)), config('minecraft-manager.eggs')),
             'curseforge_key' => config('minecraft-manager.curseforge.key'),
+            'images' => config('minecraft-manager.images'),
         ];
     }
 
@@ -82,6 +83,10 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
                 ->trim()
                 ->regex('/^[\w$.\/-]+$/D')
                 ->disabled($locked),
+            Toggle::make('images')
+                ->label(trans('minecraft-manager::strings.config.images'))
+                ->helperText(trans('minecraft-manager::strings.config.'.($this->locked('MM_ITEM_IMAGES') ? 'locked' : 'images_help')))
+                ->disabled($this->locked('MM_ITEM_IMAGES')),
         ];
     }
 
@@ -89,6 +94,9 @@ final class MinecraftManagerPlugin implements HasPluginSettings, Plugin
     {
         // Locked fields are not submitted.
         $values = array_key_exists('curseforge_key', $data) ? ['MM_CURSEFORGE_KEY' => (string) $data['curseforge_key']] : [];
+        if (isset($data['images'])) {
+            $values['MM_ITEM_IMAGES'] = $data['images'] ? 'true' : 'false';
+        }
         foreach (config('minecraft-manager.egg_variables') as $kind => $variable) {
             if (isset($data['eggs'][$kind])) {
                 $values[$variable] = implode(',', $data['eggs'][$kind]);

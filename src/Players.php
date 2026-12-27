@@ -4,6 +4,7 @@ namespace MinecraftManager;
 
 use App\Models\Server;
 use App\Repositories\Daemon\DaemonFileRepository;
+use GdImage;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\{Cache, Http};
 use Throwable;
@@ -144,7 +145,7 @@ final class Players
         }
         // Armor moved into its own field with Minecraft 1.21.5.
         foreach ($data['equipment'] ?? [] as $slot => $entry) {
-            $item($entry, $slot === 'offhand' ? 'offhand' : 'armor');
+            $item(is_array($entry) ? ['Slot' => $slot] + $entry : $entry, $slot === 'offhand' ? 'offhand' : 'armor');
         }
         foreach ($data['EnderItems'] ?? [] as $entry) {
             $item($entry, 'ender');
@@ -152,7 +153,7 @@ final class Players
         $number = fn (string $key) => is_int($data[$key] ?? null) || is_float($data[$key] ?? null) ? $data[$key] : null;
 
         return [
-            'health' => $number('Health'), 'food' => $number('foodLevel'), 'level' => $number('XpLevel'), 'mode' => $number('playerGameType'),
+            'health' => $number('Health'), 'food' => $number('foodLevel'), 'level' => $number('XpLevel'), 'progress' => $number('XpP'), 'mode' => $number('playerGameType'),
             'position' => array_map(fn ($value) => (int) floor((float) $value), array_slice(array_filter((array) ($data['Pos'] ?? []), is_numeric(...)), 0, 3)),
             'dimension' => is_string($data['Dimension'] ?? null) ? $data['Dimension'] : null, 'items' => array_filter($groups),
         ];
@@ -203,43 +204,78 @@ final class Players
     }
 
     /**
-     * Heads of the players as images, taken from the skins at Mojang. Players of a server without account check have none.
+     * Pictures of the players, taken from the skins at Mojang. Players of a server without account check have none.
      *
      * @param  string[]  $uuids
+     * @param  'head'|'body'  $part
      * @return array<string, string>
      */
-    public static function heads(array $uuids): array
+    public static function heads(array $uuids, string $part = 'head'): array
     {
         $uuids = array_values(array_filter($uuids, fn ($uuid) => self::uuid($uuid) && $uuid[14] === '4'));
-        $missing = array_values(array_filter($uuids, fn ($uuid) => !Cache::has("mm:head:$uuid")));
+        $missing = array_values(array_filter($uuids, fn ($uuid) => !Cache::has("mm:$part:$uuid")));
         $load = fn (array $urls) => $urls ? Http::pool(fn ($pool) => array_map(fn ($key) => $pool->as($key)->withUserAgent(Modrinth::AGENT)->withoutRedirecting()
             ->connectTimeout(1)->timeout(2)->get($urls[$key]), array_keys($urls))) : [];
         $body = fn (mixed $response) => $response instanceof Response && $response->ok() && strlen($response->body()) <= 65536 ? $response->body() : '';
-        $skins = [];
+        $skins = $slim = [];
         foreach ($load(array_combine($missing, array_map(fn ($uuid) => 'https://sessionserver.mojang.com/session/minecraft/profile/'.str_replace('-', '', $uuid), $missing))) as $uuid => $response) {
             $properties = array_column((array) (json_decode($body($response), true)['properties'] ?? []), 'value', 'name');
-            $url = json_decode((string) base64_decode((string) ($properties['textures'] ?? '')), true)['textures']['SKIN']['url'] ?? '';
+            $skin = json_decode((string) base64_decode((string) ($properties['textures'] ?? '')), true)['textures']['SKIN'] ?? [];
+            $url = $skin['url'] ?? '';
+            $slim[$uuid] = ($skin['metadata']['model'] ?? '') === 'slim';
             if (is_string($url) && preg_match('~\Ahttps?://textures\.minecraft\.net/texture/([a-f0-9]{20,80})\z~', $url, $match)) {
                 $skins[$uuid] = 'https://textures.minecraft.net/texture/'.$match[1];
             }
         }
         $images = $load($skins);
         foreach ($missing as $uuid) {
-            $head = self::head($body($images[$uuid] ?? null));
-            Cache::put("mm:head:$uuid", $head ?? '', $head === null ? 3600 : 86400);
+            $skin = $body($images[$uuid] ?? null);
+            $image = $part === 'head' ? self::head($skin) : (($png = self::body($skin, $slim[$uuid] ?? false)) === null ? null : base64_encode($png));
+            Cache::put("mm:$part:$uuid", $image ?? '', $image === null ? 3600 : 86400);
         }
 
-        return array_filter(array_combine($uuids, array_map(fn ($uuid) => (string) Cache::get("mm:head:$uuid"), $uuids)));
+        return array_filter(array_combine($uuids, array_map(fn ($uuid) => (string) Cache::get("mm:$part:$uuid"), $uuids)));
     }
 
-    /** Cuts the face and the hat layer out of a skin. */
-    public static function head(string $skin): ?string
+    private static function skin(string $skin): ?GdImage
     {
         $size = $skin === '' ? false : @getimagesizefromstring($skin);
         if (!$size || $size[0] !== 64 || !in_array($size[1], [32, 64], true) || $size[2] !== IMAGETYPE_PNG || !($source = @imagecreatefromstring($skin))) {
             return null;
         }
         imagepalettetotruecolor($source);
+
+        return $source;
+    }
+
+    /** Front of a whole player as PNG, 16 by 32 pixels. */
+    public static function body(string $skin, bool $slim = false): ?string
+    {
+        if (!$source = self::skin($skin)) {
+            return null;
+        }
+        $body = ItemModel::canvas(16, 32);
+        imagealphablending($body, true);
+        $arm = $slim ? 3 : 4;
+        $old = imagesy($source) === 32;
+        $layered = (imagecolorat($source, 0, 0) >> 24) !== 0;
+        // Target, size and position in the skin, first the body and then the clothes on top. Skins of the old format have one arm and leg for both sides.
+        foreach ([[4, 0, 8, 8, 8, 8], [4, 8, 8, 12, 20, 20], [4 - $arm, 8, $arm, 12, 44, 20], [4, 20, 4, 12, 4, 20],
+            [12, 8, $arm, 12, ...($old ? [44, 20] : [36, 52])], [8, 20, 4, 12, ...($old ? [4, 20] : [20, 52])],
+            ...($layered ? [[4, 0, 8, 8, 40, 8]] : []), ...($layered && !$old ? [[4, 8, 8, 12, 20, 36], [4 - $arm, 8, $arm, 12, 44, 36], [4, 20, 4, 12, 4, 36],
+                [12, 8, $arm, 12, 52, 52], [8, 20, 4, 12, 4, 52]] : [])] as [$x, $y, $width, $height, $fromX, $fromY]) {
+            imagecopy($body, $source, $x, $y, $fromX, $fromY, $width, $height);
+        }
+
+        return ItemModel::png($body);
+    }
+
+    /** Cuts the face and the hat layer out of a skin. */
+    public static function head(string $skin): ?string
+    {
+        if (!$source = self::skin($skin)) {
+            return null;
+        }
         $head = imagecreatetruecolor(32, 32);
         imagecopyresized($head, $source, 0, 0, 8, 8, 32, 32, 8, 8);
         // Old skins without transparency have a filled hat area that the game ignores.

@@ -29,6 +29,7 @@
 | 23 | Purpur-Versionen ausblenden, die Teil eines anderen Versionsnamens sind (1.0.1) | Das Egg erkennt sie nicht eindeutig und installiert dann die neueste Version. Eine Welt würde dadurch unwiderruflich angehoben. |
 | 24 | Pflichtbackups ohne `.pelicanignore` (1.0.1) | Steht die Welt dort, wäre das Backup vor dem Löschen wertlos. Dafür werden diese Backups größer. |
 | 25 | Bibliotheken für Fabric auch auf Quilt (1.0.1) | Fabric API erscheint bei Modrinth nicht für Quilt. Es gilt nur für Pflichtbibliotheken und nur, wenn es keine Ausgabe für Quilt gibt. |
+| 26 | Bilder der Gegenstände auf Wunsch des Betreibers, ersetzt den zweiten Teil von 22 | Das Plugin enthält keine fremden Bilder. Das Panel lädt sie von Mojang und liest die Mods auf dem Server. Bilder aus Mods gelten nur für ihren Server, weil dessen Besitzer dort beliebige Dateien ablegen kann. |
 
 ## Umfang der Freigabe
 

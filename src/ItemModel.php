@@ -29,13 +29,26 @@ final class ItemModel
         'potion' => 0x385DC6, 'splash_potion' => 0x385DC6, 'lingering_potion' => 0x385DC6];
 
     /**
-     * Chests and shulker boxes have a texture but no model, because the game builds them in its code.
-     * Each part has its corners and the place of its texture. The game turns shulker boxes upside down.
+     * Some items have a texture but no model, because the game builds them in its code. Each part has the way its
+     * texture is laid out, its corners and the place in the texture. A last value marks parts that take on a color.
      */
     private const BUILT = [
-        'chest' => ['folder' => 'chest', 'turned' => false, 'parts' => [[[1, 0, 1], [15, 10, 15], 0, 19], [[1, 9, 1], [15, 14, 15], 0, 0], [[7, 7, 15], [9, 11, 16], 0, 0]]],
-        'shulker_box' => ['folder' => 'shulker', 'turned' => true, 'parts' => [[[0, 0, 0], [16, 8, 16], 0, 28], [[0, 4, 0], [16, 16, 16], 0, 0]]],
+        'chest' => [['upright', [1, 0, 1], [15, 10, 15], 0, 19], ['upright', [1, 9, 1], [15, 14, 15], 0, 0], ['upright', [7, 7, 15], [9, 11, 16], 0, 0]],
+        'shulker_box' => [['turned', [0, 0, 0], [16, 8, 16], 0, 28], ['turned', [0, 4, 0], [16, 16, 16], 0, 0]],
+        'shield' => [['turned', [-6, -11, 1], [6, 11, 2], 0, 0], ['turned', [-1, -3, -5], [1, 3, 1], 26, 0]],
+        'head' => [['turned', [4, 0, 4], [12, 8, 12], 0, 0]],
+        'bed' => [['lying', [0, 3, 0], [16, 9, 16], 0, 0], ['lying', [0, 3, -16], [16, 9, 0], 0, 22], ['turned', [0, 0, 13], [3, 3, 16], 50, 6], ['turned', [13, 0, 13], [16, 3, 16], 50, 18],
+            ['turned', [0, 0, -16], [3, 3, -13], 50, 0], ['turned', [13, 0, -16], [16, 3, -13], 50, 12]],
+        'banner' => [['turned', [22 / 3, 0, 22 / 3], [26 / 3, 28, 26 / 3], 44, 0], ['turned', [4 / 3, 28, 22 / 3], [44 / 3, 88 / 3, 26 / 3], 0, 42],
+            ['turned', [4 / 3, 8 / 3, 26 / 3], [44 / 3, 88 / 3, 28 / 3], 0, 0, true]],
     ];
+
+    /** Texture and its height */
+    private const HEADS = ['skeleton' => ['skeleton/skeleton', 32], 'wither_skeleton' => ['skeleton/wither_skeleton', 32], 'creeper' => ['creeper/creeper', 32],
+        'zombie' => ['zombie/zombie', 64], 'player' => ['player/wide/steve', 64]];
+
+    private const DYES = ['white' => 0xF9FFFE, 'orange' => 0xF9801D, 'magenta' => 0xC74EBD, 'light_blue' => 0x3AB3DA, 'yellow' => 0xFED83D, 'lime' => 0x80C71F, 'pink' => 0xF38BAA, 'gray' => 0x474F52,
+        'light_gray' => 0x9D9D97, 'cyan' => 0x169C9C, 'purple' => 0x8932B8, 'blue' => 0x3C44AA, 'brown' => 0x835432, 'green' => 0x5E7C16, 'red' => 0xB02E26, 'black' => 0x1D1D21];
 
     private int $pixels = 0;
 
@@ -64,17 +77,15 @@ final class ItemModel
             $this->pixels = 0;
             $tints = array_filter([self::TINTS[str_replace('minecraft:', '', $id)] ?? null]);
             $model = str_replace(':', ':item/', $id);
-            // Before version 1.21.4 only the name tells which texture belongs to it.
-            $built = match (true) {
-                (bool) preg_match('/\Aminecraft:(?:(trapped|ender)_)?chest\z/', $id, $match) => ['type' => 'chest', 'texture' => $match[1] ?? 'normal'],
-                (bool) preg_match('/\Aminecraft:(?:([a-z_]+)_)?shulker_box\z/', $id, $match) => ['type' => 'shulker_box', 'texture' => isset($match[1]) ? "shulker_$match[1]" : 'shulker'],
-                default => null,
-            };
             if ($definition = $this->load($id, 'items')) {
-                [$model, $tints, $built] = self::choose($definition['model'] ?? null);
+                [$parts, $tints, $built] = self::choose($definition['model'] ?? null);
+            } else {
+                [$parts, $built] = [[[$model, [0, 0, 0]]], self::named($id)];
             }
-            [$textures, $elements, $view] = $this->model($model);
-            $elements ??= self::built($built);
+            [$textures, $elements, $view] = $this->join($parts);
+            if (!$elements && $built) {
+                [$elements, $tints] = $this->built($built);
+            }
 
             return $elements ? $this->solid($textures, $elements, $view, $tints) : $this->flat($textures, $tints);
         } catch (Throwable) {
@@ -90,13 +101,33 @@ final class ItemModel
         return is_array($data) ? $data : null;
     }
 
-    /** The files list variants for example for a used or charged item. The inventory shows the plain one. */
+    /** Before version 1.21.4 only the name tells how the game builds an item. The result looks like the newer files. */
+    private static function named(string $id): ?array
+    {
+        if (!preg_match('/\Aminecraft:(?:([a-z_]+)_)?(chest|shulker_box|bed|banner|head|skull|shield)\z/', $id, $match)) {
+            return null;
+        }
+        [, $name, $type] = $match;
+
+        return match ($type) {
+            'chest' => ['type' => $type, 'texture' => $name ?: 'normal'],
+            'shulker_box' => ['type' => $type, 'texture' => $name ? "shulker_$name" : 'shulker'],
+            'head', 'skull' => ['type' => 'head', 'kind' => $name],
+            default => ['type' => $type, 'texture' => $name, 'color' => $name],
+        };
+    }
+
+    /**
+     * The files list variants for example for a used or charged item. The inventory shows the plain one.
+     *
+     * @return array{array<array{mixed, array}>, array, ?array} Models with their position, colors, and what the game builds itself
+     */
     private static function choose(mixed $model): array
     {
         for ($i = 0; is_array($model) && $i < 16; $i++) {
             $type = str_replace('minecraft:', '', (string) ($model['type'] ?? ''));
             if ($type === 'model') {
-                return [$model['model'] ?? null, array_map(fn ($tint) => match (true) {
+                return [[[$model['model'] ?? null, $model['transformation']['translation'] ?? [0, 0, 0]]], array_map(fn ($tint) => match (true) {
                     is_int($tint['value'] ?? null) => $tint['value'] & 0xFFFFFF,
                     is_int($tint['default'] ?? null) => $tint['default'] & 0xFFFFFF,
                     str_ends_with($tint['type'] ?? '', 'grass') => self::GRASS,
@@ -104,41 +135,108 @@ final class ItemModel
                 }, $model['tints'] ?? []), null];
             }
             if ($type === 'special') {
-                return [$model['base'] ?? null, [], $model['model'] ?? null];
+                return [[[$model['base'] ?? null, [0, 0, 0]]], [], $model['model'] ?? null];
             }
+            if ($type === 'composite') {
+                $all = array_map(self::choose(...), array_slice($model['models'] ?? [], 0, 8));
+
+                return [array_merge(...array_column($all, 0)), $all[0][1] ?? [], $all[0][2] ?? null];
+            }
+            $shown = array_filter($model['cases'] ?? [], fn ($case) => in_array('gui', (array) ($case['when'] ?? []), true));
             $model = match ($type) {
                 'condition' => $model['on_false'] ?? null,
-                'select' => $model['fallback'] ?? $model['cases'][0]['model'] ?? null,
+                'select' => reset($shown)['model'] ?? $model['fallback'] ?? $model['cases'][0]['model'] ?? null,
                 'range_dispatch' => $model['fallback'] ?? $model['entries'][0]['model'] ?? null,
-                'composite' => $model['models'][0] ?? null,
                 default => null,
             };
         }
 
-        return [null, [], null];
+        return [[], [], null];
     }
 
-    /** Elements for something the game builds itself. */
-    private static function built(?array $what): ?array
+    /**
+     * Elements and colors for something the game builds itself.
+     *
+     * @return array{?array, array}
+     */
+    private function built(array $what): array
     {
-        $plan = self::BUILT[str_replace('minecraft:', '', $what['type'] ?? '')] ?? null;
-        if (!$plan) {
-            return null;
+        $type = str_replace('minecraft:', '', $what['type'] ?? '');
+        if ($type === 'player_head') {
+            [$type, $what] = ['head', ['kind' => 'player']];
         }
-        $texture = preg_replace('~\A(?:([^:]*:))?~', "$1entity/$plan[folder]/", $what['texture'] ?? '', 1);
+        [$space, $name] = str_contains($what['texture'] ?? '', ':') ? explode(':', $what['texture'], 2) : ['minecraft', $what['texture'] ?? ''];
+        [$head, $high] = self::HEADS[$what['kind'] ?? ''] ?? [null, 64];
+        // Some textures moved to a folder of their own later.
+        $texture = collect(match ($type) {
+            'chest', 'bed' => ["$type/$name"],
+            'shulker_box' => ["shulker/$name"],
+            'shield' => ['shield/shield_base_nopattern', 'shield_base_nopattern'],
+            'banner' => ['banner/banner_base', 'banner_base'],
+            'head' => $head ? [$head] : [],
+            default => [],
+        })->map(fn ($path) => "$space:entity/$path")->first(fn ($id) => ($path = self::path($id, 'textures', 'png')) && ($this->read)($path) !== null);
+        if (!$texture) {
+            return [null, []];
+        }
+        // Banners are built larger and then shrunk.
+        $unit = $type === 'banner' ? 1.5 : 1;
         $elements = [];
-        foreach ($plan['parts'] as [$from, $to, $u, $v]) {
-            [$width, $height, $depth] = array_map(fn ($a, $b) => $b - $a, $from, $to);
+        foreach (self::BUILT[$type] as $part) {
+            [$layout, $from, $to, $u, $v] = $part;
+            [$width, $height, $depth] = array_map(fn ($a, $b) => (int) round(($b - $a) * $unit), $from, $to);
+            if ($layout === 'lying') {
+                [$height, $depth] = [$depth, $height];
+            }
             // The sides lie next to each other: west, north, east and south, with down and up above them.
             [$a, $b, $c, $d, $e] = [$u, $u + $depth, $u + $depth + $width, $u + 2 * $depth + $width, $u + 2 * $depth + 2 * $width];
             [$top, $middle, $bottom] = [$v, $v + $depth, $v + $depth + $height];
-            $areas = $plan['turned']
-                ? ['up' => [$b, $top, $c, $middle], 'south' => [$b, $middle, $c, $bottom], 'north' => [$d, $middle, $e, $bottom], 'west' => [$a, $middle, $b, $bottom], 'east' => [$c, $middle, $d, $bottom]]
-                : ['up' => [$c, $middle, $c + $width, $top], 'south' => [$e, $bottom, $d, $middle], 'north' => [$c, $bottom, $b, $middle], 'west' => [$b, $bottom, $a, $middle], 'east' => [$d, $bottom, $c, $middle]];
-            $elements[] = ['from' => $from, 'to' => $to, 'faces' => array_map(fn ($area) => ['texture' => $texture, 'uv' => array_map(fn ($value) => $value / 4, $area)], $areas)];
+            $areas = match ($layout) {
+                'turned' => ['up' => [$b, $top, $c, $middle], 'south' => [$b, $middle, $c, $bottom], 'north' => [$d, $middle, $e, $bottom], 'west' => [$a, $middle, $b, $bottom], 'east' => [$c, $middle, $d, $bottom]],
+                'upright' => ['up' => [$c, $middle, $c + $width, $top], 'south' => [$e, $bottom, $d, $middle], 'north' => [$c, $bottom, $b, $middle], 'west' => [$b, $bottom, $a, $middle], 'east' => [$d, $bottom, $c, $middle]],
+                'lying' => ['up' => [$c, $bottom, $b, $middle], 'south' => [$c, $middle, $b, $top], 'north' => [$c, $middle, $c + $width, $top], 'west' => [$c, $middle, $d, $bottom], 'east' => [$a, $middle, $b, $bottom]],
+            };
+            $faces = [];
+            foreach ($areas as $side => [$x, $y, $X, $Y]) {
+                $faces[$side] = ['texture' => $texture, 'uv' => [$x / 4, $y * 16 / $high, $X / 4, $Y * 16 / $high],
+                    'rotation' => $layout === 'lying' ? ['west' => 90, 'east' => 270][$side] ?? 0 : 0] + (isset($part[5]) ? ['tintindex' => 0] : []);
+            }
+            $elements[] = compact('from', 'to', 'faces');
         }
 
-        return $elements;
+        return [$elements, [self::DYES[$what['color'] ?? ''] ?? null]];
+    }
+
+    /** Puts the models of an item together. Each one keeps its own textures. */
+    private function join(array $parts): array
+    {
+        $all = $view = [];
+        $solid = null;
+        foreach ($parts as $i => [$id, $move]) {
+            [$textures, $elements, $gui] = $this->model($id);
+            $view = $view ?: $gui;
+            if (count($parts) === 1) {
+                return [$textures, $elements, $view];
+            }
+            foreach ($textures as $name => $value) {
+                $all["$i:$name"] = is_string($value) && str_starts_with($value, '#') ? "#$i:".substr($value, 1) : $value;
+            }
+            foreach ($elements ?? [] as $element) {
+                $element['faces'] = array_intersect_key($element['faces'] ?? [], self::SHADE);
+                foreach ($element['faces'] as $side => $face) {
+                    $element['faces'][$side] = ['texture' => "#$i:".ltrim($face['texture'] ?? '', '#')] + $face + ['uv' => self::side($side, $element['from'], $element['to'])[1]];
+                }
+                foreach (['from', 'to'] as $corner) {
+                    $element[$corner] = array_map(fn ($value, $by) => $value + $by * 16, $element[$corner], $move);
+                }
+                if (isset($element['rotation']['origin'])) {
+                    $element['rotation']['origin'] = array_map(fn ($value, $by) => $value + $by * 16, $element['rotation']['origin'], $move);
+                }
+                $solid[] = $element;
+            }
+        }
+
+        return $solid ? [$all, $solid, $view] : $this->model($parts[0][0] ?? null);
     }
 
     /** Collects a model and what it inherits. */

@@ -317,6 +317,12 @@ $assets = [
     'mod/items/bow.json'=>['model'=>['type'=>'minecraft:condition', 'on_true'=>[], 'on_false'=>['type'=>'range_dispatch', 'entries'=>[], 'fallback'=>['type'=>'model', 'model'=>'mod:item/gem', 'tints'=>[['type'=>'constant', 'value'=>-16711936]]]]]],
     'minecraft/models/item/trapped_chest.json'=>['parent'=>'builtin/entity', 'display'=>$cube['display']], 'minecraft/textures/entity/chest/trapped.png'=>$pixel(64, 64, 0x884400),
     'mod/items/crate.json'=>['model'=>['type'=>'minecraft:special', 'base'=>'minecraft:item/trapped_chest', 'model'=>['type'=>'minecraft:shulker_box', 'texture'=>'mod:crate']]], 'mod/textures/entity/shulker/crate.png'=>$pixel(64, 64, 0x3300ff),
+    'minecraft/models/item/shield.json'=>['parent'=>'builtin/entity'], 'minecraft/textures/entity/shield_base_nopattern.png'=>$pixel(64, 64, 0x112233),
+    'minecraft/models/item/red_banner.json'=>['parent'=>'builtin/entity'], 'minecraft/textures/entity/banner_base.png'=>$pixel(64, 64, 0xffffff),
+    'mod/items/pair.json'=>['model'=>['type'=>'composite', 'models'=>[['type'=>'model', 'model'=>'mod:item/half'], ['type'=>'model', 'model'=>'mod:item/other', 'transformation'=>['translation'=>[.5, 0, 0]]]]]],
+    'mod/models/item/half.json'=>['elements'=>[['from'=>[0, 0, 0], 'to'=>[8, 16, 16], 'faces'=>['south'=>['texture'=>'#a']]]], 'textures'=>['a'=>'mod:item/gem']],
+    'mod/models/item/other.json'=>['parent'=>'mod:item/half', 'textures'=>['a'=>'mod:item/blue']], 'mod/textures/item/blue.png'=>$pixel(16, 16, 0x0000ff),
+    'mod/items/lens.json'=>['model'=>['type'=>'select', 'cases'=>[['when'=>['gui', 'fixed'], 'model'=>['type'=>'model', 'model'=>'mod:item/gem']]], 'fallback'=>['type'=>'model', 'model'=>'mod:item/other']]],
     'mod/models/item/loop.json'=>['parent'=>'mod:item/loop'], 'mod/models/item/out.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:../../secret']],
     'mod/models/item/huge.json'=>['parent'=>'item/generated', 'textures'=>['layer0'=>'mod:item/huge']], 'mod/textures/item/huge.png'=>$pixel(2048, 1),
     'mod/models/item/slow.json'=>['elements'=>array_fill(0, 500, ['from'=>[-99, -99, 0], 'to'=>[99, 99, 1]] + $cube['elements'][0]), 'textures'=>['all'=>'mod:item/gem']],
@@ -334,6 +340,19 @@ check($at($items->draw('mod:gem'), 32, 60) === 0xff0000, 'flat item shows the fi
 $ore = $items->draw('mod:ore');
 check($at($ore, 32, 14) >> 16 === 255 && $at($ore, 18, 40) >> 16 < 210 && $at($ore, 18, 40) !== $at($ore, 46, 40) && $at($ore, 1, 1) >> 24 === 127, 'block with three visible sides');
 check($at($items->draw('minecraft:trapped_chest'), 32, 40) >> 16 > 0x40 && $at($items->draw('mod:crate'), 32, 14) >> 8 === 0x3300, 'chests and shulker boxes without a model');
+check($items->draw('minecraft:shield') !== null && ($at($items->draw('minecraft:red_banner'), 32, 30) & 0xff) < 0x40 && $items->draw('minecraft:dragon_head') === null, 'shield and a banner in its color');
+$pair = $items->draw('mod:pair');
+check($at($pair, 16, 32) >> 16 > 0xc0 && ($at($pair, 48, 32) & 0xff) > 0xc0, 'item of two models with their own textures');
+check($at($items->draw('mod:lens'), 32, 32) === 0xff0000, 'variant for the inventory');
+foreach ([
+    ['type'=>'special', 'base'=>['x'], 'model'=>['type'=>'chest', 'texture'=>['x']]], ['type'=>'special', 'base'=>'mod:item/gem', 'model'=>'x'], ['type'=>'special', 'model'=>['type'=>['x']]],
+    ['type'=>'special', 'model'=>['type'=>'head', 'kind'=>['x']]], ['type'=>'special', 'model'=>['type'=>'banner', 'color'=>['x']]], ['type'=>'composite', 'models'=>'x'], ['type'=>'composite', 'models'=>['x', 1]],
+    ['type'=>'composite', 'models'=>[['type'=>'model', 'model'=>'mod:item/half', 'transformation'=>['translation'=>['x', [], 1]]], ['type'=>'model', 'model'=>'mod:item/half', 'transformation'=>'x']]], ['type'=>'select', 'cases'=>'x'], ['type'=>'select', 'cases'=>['x']],
+] as $broken) {
+    $files['assets/mod/items/broken.json'] = json_encode(['model'=>$broken]);
+    try { (new MinecraftManager\ItemModel(fn ($path) => $files[$path] ?? null))->draw('mod:broken'); $fine = true; } catch (Throwable $error) { $fine = $error->getMessage(); }
+    check($fine === true, 'broken description of an item: '.json_encode($broken).' '.$fine);
+}
 check($items->exists('mod:bow') && ($at($items->draw('mod:bow'), 32, 32) & 0xffffff) === 0, 'plain variant of an item file and its color');
 check(!$items->exists('mod:none') && $items->draw('mod:none') === null && $items->draw('mod:loop') === null && $items->draw('mod:huge') === null && $items->draw('mod:broken') === null, 'no picture instead of an error');
 $start = microtime(true);

@@ -125,12 +125,12 @@ check(isset($parts['heart']) && !isset($parts['food']), 'missing parts of the di
 check(ItemImages::for($servers[1], $ids)['items']['gems:ruby']['image'] === null, 'pictures of mods stay with their server');
 check(count(glob(sys_get_temp_dir().'/mm-jar-*')) === 1, 'only archives with items are kept');
 array_map(unlink(...), glob(sys_get_temp_dir().'/mm-jar-*'));
-Cache::forget('mm:item:2:'.$servers[0]->uuid.':gems:ruby');
+Cache::forget('mm:item:3:'.$servers[0]->uuid.':gems:ruby');
 (function () use ($servers) {
     [$this->ids, $this->until] = [['gems:ruby'], 1];
     $this->work($servers[0]);
 })->call($job);
-check(Cache::get('mm:item:2:'.$servers[0]->uuid.':gems:ruby') === null, 'running out of time is not taken for a missing picture');
+check(Cache::get('mm:item:3:'.$servers[0]->uuid.':gems:ruby') === null, 'running out of time is not taken for a missing picture');
 array_map(unlink(...), glob(sys_get_temp_dir().'/mm-*'));
 
 config(['minecraft-manager.eggs' => $eggsBefore, 'minecraft-manager.images' => false]);

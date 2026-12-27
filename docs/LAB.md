@@ -246,3 +246,5 @@ Geprüft am 27.12.2026 in der Test-VM, im Browser mit einem Administratorkonto. 
 Nicht geprüft: ein echter Spielstand, ein entfernter Node, Versionen vor 1.21.1 und die Hinweise beim Antippen auf einem Handy.
 
 Mit 1.0.10 ergänzt und ebenso geprüft: Truhen und Shulkerkisten in 1.21.1 und 26.4.1, das Level über der Erfahrungsleiste. Ein echter Spielstand des Betreibers zeigte mit 1.0.9 alle Bilder außer dem der Truhen.
+
+Danach ergänzt und in 1.21.1, 1.21.5 und 26.4.1 gezeichnet: Schild, Betten, Köpfe und Banner. Im Vergleich aller Gegenstände vorher und nachher änderten sich sonst nur Fernrohr und Speere, die jetzt wie im Inventar des Spiels aussehen. Schild, Bett und Creeper-Kopf auch im Dialog mit 1.21.1 angesehen. Ohne Bild bleiben Drachen- und Piglinkopf, verzierter Krug, Conduit und die Kupfergolem-Statuen.

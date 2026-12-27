@@ -84,7 +84,7 @@ final class ItemImages implements ShouldQueue
     private static function key(string $uuid, string $game, string $id): string
     {
         // The number changes when items are drawn differently.
-        return 'mm:item:2:'.(str_starts_with($id, 'minecraft:') ? $game : $uuid).":$id";
+        return 'mm:item:3:'.(str_starts_with($id, 'minecraft:') ? $game : $uuid).":$id";
     }
 
     /** Minecraft version as stored in the world, because not every egg knows it. */

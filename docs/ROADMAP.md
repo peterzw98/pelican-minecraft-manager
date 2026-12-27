@@ -9,7 +9,7 @@
 | P2 Plugins | Fertig | Nichts Wesentliches |
 | P3 Software | Fertig | Nichts Wesentliches |
 | P4 Mods und Packs | Fertig | CurseForge mit eigenem Schlüssel gegen die echte API |
-| P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Schilde, Banner und Köpfe haben noch kein Bild. |
+| P5 Spieler | Fertig | Test mit echten Mitspielern, geprüft ist ein Bot. Muster auf Schilden und Bannern fehlen. |
 | P6 Ausbau | Hangar, Spigot-Server und Oberfläche für sonstige Eggs wie FTB fertig | Wechsel zu Spigot, Companion, FTB-Katalog. Nicht geplant. |
 | Übersicht und Menü | Fertig | Mit echten Spielern noch nicht geprüft |
 

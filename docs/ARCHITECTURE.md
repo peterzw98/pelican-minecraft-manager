@@ -58,3 +58,7 @@ Fehlervertrag mit stabiler Kennung, lokalisierter Meldung und nächster Aktion. 
 4. Änderungen einzeln mit Soll- und Ist-Hash dokumentieren. Im selben Dateisystem umbenennen, soweit getestet. Kein atomarer Mehrdateitausch vorausgesetzt. Vor jedem kritischen Schritt Berechtigung und Sperrbesitz prüfen.
 5. Nur nach Freigabe starten. Prozessstatus und Minecraft-Bereitschaft mit Timeout prüfen. Andernfalls „installiert, Startprüfung ausstehend“. Erst nach erfolgreicher Prüfung als betriebsbereit melden.
 6. Revision und Bestand abgleichen, Sperre freigeben. Bei Fehler vor Änderung Staging räumen. Danach Kompensation oder manuelle Wiederherstellung gemäß [Sicherheitskonzept](SECURITY.md). Ein doppelter Worker prüft zuerst den letzten belegten Schritt. Nie blind eine Installation wiederholen.
+
+## Schnittstelle für andere Plugins
+
+`src/NewServer.php` ist die einzige Klasse, die andere Plugins benutzen (zurzeit der Server Creator). Namen und Rückgaben dort nur ändern, wenn das andere Plugin mitgeändert wird.

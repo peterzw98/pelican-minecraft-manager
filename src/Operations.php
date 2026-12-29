@@ -264,6 +264,10 @@ final class Operations
 
     public static function needsBackup(array $plan): bool
     {
+        if ($plan['first'] ?? false) {
+            return false;
+        }
+
         return isset($plan['runtime']) || $plan['action'] === 'loader-pack' || ($plan['world']['do'] ?? null) === 'delete';
     }
 

@@ -308,6 +308,37 @@ final class LoaderPack
             + ($aside ? ['aside' => $aside] : []) + ($runtime ? ['runtime' => $runtime, 'previous' => RuntimeSwitch::snapshot($server)] : []);
     }
 
+    /** Newest release of a pack for one of these kinds of software, for a server that does not exist yet. */
+    public static function newest(string $reference, array $kinds): array
+    {
+        $release = null;
+        $pick = function (array $releases) use ($reference, &$kinds, &$release): array {
+            return $release = self::release($releases, $reference, $kinds, null, null) ?? throw new Problem('pack_release');
+        };
+        $first = null;
+        while (true) {
+            try {
+                $pack = CurseForge::owns($reference) ? self::fromCurseForge($reference, $kinds, $pick) : self::fromModrinth($reference, $kinds, $pick);
+                if (!LoaderProfiles::KINDS[$pack['kind']]['build']) {
+                    if (version_compare($pack['build'], Versions::quiltLoader(), '>')) {
+                        throw new Problem('software_build', ['name' => LoaderProfiles::KINDS[$pack['kind']]['name'], 'build' => $pack['build'], 'game' => $pack['game']]);
+                    }
+                    $pack['build'] = '';
+                }
+                Versions::check($pack['kind'], $pack['game'], $pack['build']);
+
+                return $pack;
+            } catch (Problem $e) {
+                $first ??= $e;
+                // The pack may also exist for other software.
+                $kinds = array_values(array_diff($kinds, $release['loaders'] ?? $kinds));
+                if (!$kinds || !in_array($e->data()['key'], ['pack_software', 'software_game', 'software_build', 'pack_source'], true)) {
+                    throw $first;
+                }
+            }
+        }
+    }
+
     private static function fromModrinth(string $id, array $kinds, callable $pick): array
     {
         $catalog = app(Modrinth::class);

@@ -299,6 +299,42 @@ try {
     check(!$page->get('unreachable') && $page->get('data.motd') === 'A' && str_contains($page->html(), 'world_nether'), 'settings come back by themselves');
     Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://api.purpurmc.org/v2/purpur'), ['versions'=>['1.21.1', '1.21.4', '1.21.10']], 60);
     check(MinecraftManager\Versions::ambiguous('1.21.1') && !MinecraftManager\Versions::ambiguous('1.21.4'), 'Purpur version that cannot be installed again');
+    // Interface for plugins that create servers
+    $known = config('minecraft-manager.eggs');
+    $purpur = (new Egg)->forceFill(['uuid'=>(string) Illuminate\Support\Str::uuid(), 'author'=>'a@example.test', 'name'=>'Purpur', 'tags'=>['minecraft'], 'features'=>['eula'],
+        'docker_images'=>['Java 21'=>'example/java:21'], 'startup_commands'=>['Default'=>'java -jar server.jar'], 'config_files'=>'{}', 'config_startup'=>'{}', 'config_stop'=>'stop']);
+    $purpur->save();
+    foreach (['MINECRAFT_VERSION'=>'latest', 'BUILD_NUMBER'=>'latest', 'DL_PATH'=>'https://example.test/x.jar'] as $variable => $default) {
+        $purpur->variables()->create(['name'=>$variable, 'description'=>'', 'env_variable'=>$variable, 'default_value'=>$default, 'rules'=>['string'], 'user_viewable'=>true, 'user_editable'=>true]);
+    }
+    config(['minecraft-manager.eggs'=>['purpur'=>[$purpur->uuid], 'misc'=>['other']] + array_map(fn () => [], $known)]);
+    foreach (['1.21.10'=>[], '1.21.4'=>['7', '8']] as $game => $builds) {
+        Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', "https://api.purpurmc.org/v2/purpur/$game"), ['builds'=>['all'=>$builds]], 60);
+    }
+    Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'), ['versions'=>array_map(
+        fn ($game) => ['id'=>$game, 'type'=>'release', 'url'=>"https://piston-meta.mojang.com/$game.json"], ['1.21.10', '1.21.4', '1.21.1'])], 60);
+    Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://piston-meta.mojang.com/1.21.4.json'), ['javaVersion'=>['majorVersion'=>21]], 60);
+    check(MinecraftManager\NewServer::kinds() === ['purpur'=>'Purpur'] && MinecraftManager\NewServer::kind($purpur) === 'purpur', 'new servers only with approved eggs');
+    check(MinecraftManager\NewServer::games('purpur')[0] === '1.21.4', 'new servers skip versions without a finished build');
+    $ready = MinecraftManager\NewServer::settings('purpur', '1.21.4');
+    check($ready === ['egg_id'=>$purpur->id, 'image'=>'example/java:21', 'startup'=>'java -jar server.jar',
+        'environment'=>['MINECRAFT_VERSION'=>'1.21.4', 'BUILD_NUMBER'=>'8', 'DL_PATH'=>'']], 'new servers get a fixed build');
+    rejects(fn () => MinecraftManager\NewServer::settings('purpur', '1.21.10'), 'no server without a finished build');
+    rejects(fn () => MinecraftManager\NewServer::settings('purpur', '9.9.9'), 'no server with an unknown version');
+    check(MinecraftManager\NewServer::packs('x') === [], 'no modpacks without software for them');
+    rejects(fn () => MinecraftManager\NewServer::pack('abc12345'), 'no modpack without software for it');
+    $row = fn (string $server, ?string $active) => ['server'=>$server, 'active'=>$active, 'request'=>(string) Illuminate\Support\Str::uuid(), 'actor'=>1, 'state'=>'done', 'plan'=>'{}'];
+    Illuminate\Support\Facades\DB::table('mm_operations')->insert([$row('moved-a', null), $row('moved-a', 'moved-a'), $row('moved-c', null)]);
+    MinecraftManager\NewServer::moved('moved-a', 'moved-b');
+    check(Illuminate\Support\Facades\DB::table('mm_operations')->where('server', 'like', 'moved-%')->orderBy('id')->pluck('server')->all() === ['moved-b', 'moved-a', 'moved-c'], 'history follows the files');
+    Illuminate\Support\Facades\DB::table('mm_operations')->where('server', 'like', 'moved-%')->delete();
+    $needs = new ReflectionMethod(MinecraftManager\Operations::class, 'needsBackup');
+    check($needs->invoke(null, ['runtime'=>[]]) && !$needs->invoke(null, ['runtime'=>[], 'first'=>true]), 'only the first installation needs no backup');
+    $purpur->delete();
+    config(['minecraft-manager.eggs'=>$known]);
+    foreach (['https://piston-meta.mojang.com/mc/game/version_manifest_v2.json', 'https://piston-meta.mojang.com/1.21.4.json'] as $url) {
+        Illuminate\Support\Facades\Cache::forget('mm:versions:'.hash('sha256', $url));
+    }
     $page = Livewire::test(GameSettings::class);
     check(str_contains($page->html(), 'world_nether') && str_contains($page->html(), 'motd'), 'settings page lists worlds');
     check(!MinecraftManager\Operations::allowed($server, (new User)->forceFill(['id'=>75]), ['world'=>[]]), 'worlds need the permission for settings');

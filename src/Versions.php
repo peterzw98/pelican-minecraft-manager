@@ -39,6 +39,7 @@ final class Versions
             'paper' => array_merge(...array_values(self::get('https://fill.papermc.io/v3/projects/paper')['versions'])),
             'purpur' => self::distinct(self::get('https://api.purpurmc.org/v2/purpur')['versions']),
             'vanilla' => array_keys(self::releases()),
+            'spigot' => self::spigot(),
             'fabric' => array_column(array_filter(self::get('https://meta.fabricmc.net/v2/versions/game'), fn ($v) => $v['stable']), 'version'),
             'quilt' => array_column(array_filter(self::get('https://meta.quiltmc.org/v3/versions/game'), fn ($v) => $v['stable']), 'version'),
             'forge' => array_map(fn ($v) => explode('-', $v)[0], self::forge()),
@@ -138,6 +139,14 @@ final class Versions
             fn ($v) => $v['type'] === 'release' && str_starts_with($v['url'], 'https://piston-meta.mojang.com/'));
 
         return array_column($versions, 'url', 'id');
+    }
+
+    /** @return string[] */
+    private static function spigot(): array
+    {
+        preg_match_all('~"([\d.]+)\.json"~', self::get('https://hub.spigotmc.org/versions/', false), $found);
+
+        return $found[1];
     }
 
     private static function forge(): array

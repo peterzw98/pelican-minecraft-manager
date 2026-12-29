@@ -2,6 +2,7 @@
 
 namespace MinecraftManager;
 
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\{Cache, Http};
 use RuntimeException;
 
@@ -64,6 +65,33 @@ final class Versions
     public static function ambiguous(string $game): bool
     {
         return !in_array($game, self::distinct(self::get('https://api.purpurmc.org/v2/purpur')['versions']), true);
+    }
+
+    /** @return string[] Versions with a build that can be installed. Paper also lists those that only have previews. */
+    public static function finished(string $kind): array
+    {
+        $games = self::games($kind);
+        if ($kind !== 'paper') {
+            return $games;
+        }
+
+        return Cache::remember('mm:finished:'.hash('sha256', implode(' ', $games)), 1800, function () use ($games) {
+            $finished = [];
+            foreach (array_chunk($games, 8) as $part) {
+                $answers = Http::pool(fn ($pool) => array_map(fn ($game) => $pool->as($game)->withUserAgent(Modrinth::AGENT)->withoutRedirecting()->connectTimeout(3)->timeout(10)
+                    ->get("https://fill.papermc.io/v3/projects/paper/versions/$game/builds?channel=STABLE"), $part));
+                foreach ($part as $game) {
+                    if (!$answers[$game] instanceof Response || !$answers[$game]->ok()) {
+                        throw new RuntimeException('Version list unavailable');
+                    }
+                    if (is_array($answers[$game]->json()) && $answers[$game]->json()) {
+                        $finished[] = $game;
+                    }
+                }
+            }
+
+            return $finished;
+        });
     }
 
     /** @return string[] Builds or loader versions. Empty if the software has none to choose from. */

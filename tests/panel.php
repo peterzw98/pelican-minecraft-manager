@@ -315,7 +315,17 @@ try {
         fn ($game) => ['id'=>$game, 'type'=>'release', 'url'=>"https://piston-meta.mojang.com/$game.json"], ['1.21.10', '1.21.4', '1.21.1'])], 60);
     Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://piston-meta.mojang.com/1.21.4.json'), ['javaVersion'=>['majorVersion'=>21]], 60);
     check(MinecraftManager\NewServer::kinds() === ['purpur'=>'Purpur'] && MinecraftManager\NewServer::kind($purpur) === 'purpur', 'new servers only with approved eggs');
-    check(MinecraftManager\NewServer::games('purpur')[0] === '1.21.4', 'new servers skip versions without a finished build');
+    Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', 'https://fill.papermc.io/v3/projects/paper'), ['versions'=>['1.21'=>['1.21.10', '1.21.4', '1.21.1']]], 60);
+    Http::fake(['https://fill.papermc.io/v3/projects/paper/versions/1.21.4/*' => Http::response([]), 'https://fill.papermc.io/v3/projects/paper/versions/1.21.1/*' => Http::sequence()->push('', 500)->push([['id'=>3]]),
+        'https://fill.papermc.io/v3/projects/paper/versions/1.21.10/*' => Http::response([['id'=>4]])]);
+    try {
+        MinecraftManager\NewServer::games('paper');
+        throw new LogicException('incomplete list accepted');
+    } catch (RuntimeException) {
+        check(true, 'no incomplete list of versions');
+    }
+    check(MinecraftManager\NewServer::games('paper') === ['1.21.10', '1.21.1'], 'new servers skip versions without a finished build');
+    Illuminate\Support\Facades\Cache::forget('mm:versions:'.hash('sha256', 'https://fill.papermc.io/v3/projects/paper'));
     $ready = MinecraftManager\NewServer::settings('purpur', '1.21.4');
     check($ready === ['egg_id'=>$purpur->id, 'image'=>'example/java:21', 'startup'=>'java -jar server.jar',
         'environment'=>['MINECRAFT_VERSION'=>'1.21.4', 'BUILD_NUMBER'=>'8', 'DL_PATH'=>'']], 'new servers get a fixed build');

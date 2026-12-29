@@ -34,22 +34,16 @@ final class NewServer
         return null;
     }
 
-    /** @return string[] Minecraft versions, newest first */
+    /** @return string[] Minecraft versions that can be installed, newest first */
     public static function games(string $kind): array
     {
-        $games = Versions::games($kind);
-        // Right after a release of Minecraft some software only has previews, which are not installed here.
-        while (LoaderProfiles::KINDS[$kind]['build'] && $games && !Versions::builds($kind, $games[0])) {
-            array_shift($games);
-        }
-
-        return $games;
+        return Versions::finished($kind);
     }
 
-    /** @return array{egg_id: int, image: string, startup: string, environment: array<string, string>} Without a build the newest one is used. */
-    public static function settings(string $kind, string $game, ?string $build = null): array
+    /** @return array{egg_id: int, image: string, startup: string, environment: array<string, string>} Without a build the newest one is used, without an egg the first one for the software. */
+    public static function settings(string $kind, string $game, ?string $build = null, ?Egg $egg = null): array
     {
-        $egg = LoaderProfiles::target($kind);
+        $egg ??= LoaderProfiles::target($kind);
         if ($build === null && LoaderProfiles::KINDS[$kind]['build']) {
             $builds = in_array($game, Versions::games($kind), true) ? Versions::builds($kind, $game) : [];
             $build = $builds[0] ?? throw new Problem('software_game', ['name' => LoaderProfiles::KINDS[$kind]['name'], 'game' => $game]);

@@ -23,7 +23,7 @@ Plugin für das [Pelican Panel](https://pelican.dev). Es ordnet das Menü von Mi
 
 Die Seiten verwenden Tabellen, Dialoge und Benachrichtigungen des Panels, folgen dessen Theme und liegen auf Deutsch und Englisch vor.
 
-**Version 1.0.12** für Pelican 1.0.1. Sollen Nutzer ihre Server selbst erstellen, ergänzt das der [Server Creator](https://github.com/peterzw98/pelican-server-creator). Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
+**Version 1.0.13** für Pelican 1.0.1. Sollen Nutzer ihre Server selbst erstellen, ergänzt das der [Server Creator](https://github.com/peterzw98/pelican-server-creator). Was geprüft ist und was nicht, steht unter [Stand und Roadmap](docs/ROADMAP.md).
 
 ## Installation
 
@@ -106,7 +106,7 @@ Die Rechte werden vor jedem Arbeitsschritt erneut geprüft. Die Übersicht brauc
 - Quilt-Server bekommen immer den neuesten Loader, weil das Egg keinen anderen anbietet.
 - Verbietet ein Autor bei CurseForge den Download durch andere Programme, lehnt das Plugin ab. Dasselbe gilt für Plugins, die Hangar nur auf eine fremde Seite verlinkt.
 - Nur stabile Releases. Gibt es ein Plugin, eine Mod oder eine Pflichtbibliothek nur als Beta, lässt sie sich nicht installieren. Verlangt eine Mod eine bestimmte ältere Fassung einer Bibliothek, wird sie neben der neuen abgelehnt.
-- Minecraft ab 1.16.5, Purpur ab 1.17. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Das Plugin lehnt Softwarewechsel dort ab, weil es sie nicht zurücksetzen könnte.
+- Minecraft ab 1.16.5, Purpur ab 1.17, Forge zusätzlich 1.12.2. Dafür gibt es nur Builds ab 14.23.5.2860, weil ältere die Sicherheitslücke Log4Shell haben. Modpacks für einen älteren Build bekommen 14.23.5.2860. Einige Purpur-Versionen fehlen in der Auswahl, zurzeit 1.17, 1.18, 1.19, 1.20, 1.21, 1.21.1 und 26.4, weil das Egg dafür stillschweigend die neueste Version installiert. Läuft ein Server schon mit einer davon, sollte er nicht neu installiert werden. Das Plugin lehnt Softwarewechsel dort ab, weil es sie nicht zurücksetzen könnte.
 - Spieler lassen sich nur bei laufendem Server ändern. Inventare zeigen den zuletzt gespeicherten Stand und lassen sich nicht bearbeiten.
 - Weltarchive bis 2 GiB und nur als zip. Prüfen und Entpacken dürfen je gut eine Minute dauern. Größere Welten gehören per SFTP auf den Server.
 - Bilder der Gegenstände gehören Mojang und den Mod-Autoren und liegen dem Plugin nicht bei. Ohne den Schalter im Zahnrad erscheinen nur Namen. Mit ihm fehlen Bilder für Gegenstände, die Mods mit eigenem Code zeichnen, und für wenige aus dem Spiel, etwa Drachenkopf und verzierter Krug. Muster auf Schilden und Bannern, eigene Spielerköpfe, Verzauberungen, Haltbarkeit und Zusatzplätze von Mods erscheinen nicht. Die Namen sind englisch. Köpfe und Figuren gibt es nur für Spieler mit Minecraft-Konto.

@@ -74,7 +74,7 @@ final class LoaderPack
                 }
             }
         }
-        return ['game' => $needs['minecraft'], 'build' => $needs[$loader], 'files' => self::bounded($files + $layers['server-overrides/'] + $layers['overrides/'])];
+        return ['game' => $needs['minecraft'], 'build' => Versions::safe($needs['minecraft'], $needs[$loader]), 'files' => self::bounded($files + $layers['server-overrides/'] + $layers['overrides/'])];
     }
 
     /** @return array{game: string, build: string} Software a CurseForge pack was made for */
@@ -93,7 +93,7 @@ final class LoaderPack
             throw new Problem('pack_software', ['needs' => "$loader, minecraft $game"]);
         }
 
-        return ['game' => $game, 'build' => $match[2]];
+        return ['game' => $game, 'build' => Versions::safe($game, $match[2])];
     }
 
     /**

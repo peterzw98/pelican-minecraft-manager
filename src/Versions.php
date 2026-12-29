@@ -12,6 +12,12 @@ final class Versions
     /** Oldest version offered. Older installers differ too much from the current eggs. */
     private const OLDEST = '1.16.5';
 
+    /** Many modpacks still need this older version. */
+    private const CLASSIC = '1.12.2';
+
+    /** Forge builds before 14.23.5.2856 let players run code on the server through the chat (CVE-2021-44228), the next ones had problems with the log. */
+    private const CLASSIC_BUILD = '14.23.5.2860';
+
     private static function get(string $url, bool $json = true): mixed
     {
         return Cache::remember('mm:versions:'.hash('sha256', $url), 1800, function () use ($url, $json) {
@@ -48,7 +54,8 @@ final class Versions
         };
         $oldest = $kind === 'purpur' ? '1.17' : self::OLDEST;
 
-        return self::sort(array_filter($games, fn ($game) => LoaderProfiles::valid($game) && version_compare($game, $oldest, '>=')
+        return self::sort(array_filter($games, fn ($game) => LoaderProfiles::valid($game)
+            && (version_compare($game, $oldest, '>=') || ($kind === 'forge' && $game === self::CLASSIC))
             && isset(self::releases()[$game])));
     }
 
@@ -105,12 +112,19 @@ final class Versions
                 fn ($build) => $build['channel'] === 'STABLE'), 'id'),
             'purpur' => self::get("https://api.purpurmc.org/v2/purpur/$game")['builds']['all'],
             'fabric' => array_column(array_column(self::get("https://meta.fabricmc.net/v2/versions/loader/$game"), 'loader'), 'version'),
-            'forge' => array_map(fn ($v) => explode('-', $v)[1], array_filter(self::forge(), fn ($v) => str_starts_with($v, "$game-"))),
+            'forge' => array_map(fn ($v) => explode('-', $v)[1], array_filter(self::forge(),
+                fn ($v) => str_starts_with($v, "$game-") && self::safe($game, explode('-', $v)[1]) === explode('-', $v)[1])),
             'neoforge' => array_filter(self::neoforge(), fn ($v) => self::neoforgeGame($v) === $game),
             default => [],
         };
 
         return self::sort(array_filter(array_map(strval(...), $builds), fn ($build) => preg_match('/\A\d[\d.]{0,20}\z/', $build)));
+    }
+
+    /** Build to install instead of this one, usually the same. Mods for Forge 1.12.2 run on every later build. */
+    public static function safe(string $game, string $build): string
+    {
+        return $game === self::CLASSIC && version_compare($build, self::CLASSIC_BUILD, '<') ? self::CLASSIC_BUILD : $build;
     }
 
     public static function check(string $kind, string $game, string $build): void

@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class Modrinth
 {
-    public const AGENT = 'Pelican-MinecraftManager/1.0.12';
+    public const AGENT = 'Pelican-MinecraftManager/1.0.13';
 
     public function get(string $path, array $params, ?array $body = null): array
     {

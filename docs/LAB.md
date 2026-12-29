@@ -250,3 +250,5 @@ Mit 1.0.10 ergänzt und ebenso geprüft: Truhen und Shulkerkisten in 1.21.1 und 
 Mit 1.0.11 ergänzt und in 1.21.1, 1.21.5 und 26.4.1 gezeichnet: Schild, Betten, Köpfe und Banner. Im Vergleich aller Gegenstände vorher und nachher änderten sich sonst nur Fernrohr und Speere, die jetzt wie im Inventar des Spiels aussehen. Schild, Bett und Creeper-Kopf auch im Dialog mit 1.21.1 angesehen. Ohne Bild bleiben Drachen- und Piglinkopf, verzierter Krug, Conduit und die Kupfergolem-Statuen.
 
 Mit 1.0.12 ergänzt: die Schnittstelle für den Server Creator. In der VM eingerichtet wurden damit ein Paper-Server mit 1.21.11 und das Modpack Cobblemon auf Fabric. Beide wurden nicht gestartet. Für die übrigen Arten sind nur die gelieferten Versionen und Einstellungen geprüft, nicht die Installation.
+
+Mit 1.0.13 ergänzt: Forge 1.12.2. In einer frischen VM wurde SkyFactory 4 von CurseForge über den Server Creator eingerichtet, gestartet und neu gestartet (Forge 14.23.5.2860, Java 8, 196 Mods). Der Server antwortete auf eine Statusabfrage, mit einem Minecraft-Client wurde er nicht betreten. RLCraft, SevTech Ages und Stoneblock 2 wurden nur aufgelöst, nicht installiert.

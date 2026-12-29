@@ -338,6 +338,12 @@ try {
     MinecraftManager\NewServer::moved('moved-a', 'moved-b');
     check(Illuminate\Support\Facades\DB::table('mm_operations')->where('server', 'like', 'moved-%')->orderBy('id')->pluck('server')->all() === ['moved-b', 'moved-a', 'moved-c'], 'history follows the files');
     Illuminate\Support\Facades\DB::table('mm_operations')->where('server', 'like', 'moved-%')->delete();
+    $list = fn (string $url, mixed $data) => Illuminate\Support\Facades\Cache::put('mm:versions:'.hash('sha256', $url), $data, 60);
+    $list('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json', ['versions'=>array_map(fn ($game) => ['id'=>$game, 'type'=>'release', 'url'=>"https://piston-meta.mojang.com/$game.json"], ['1.20.1', '1.12.2', '1.7.10'])]);
+    $maven = 'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml';
+    $list($maven, implode('', array_map(fn ($build) => "<version>$build</version>", ['1.20.1-47.4.10', '1.12.2-14.23.5.2847', '1.12.2-14.23.5.2860', '1.12.2-14.23.5.2864', '1.7.10-10.13.4.1614'])));
+    check(MinecraftManager\Versions::games('forge') === ['1.20.1', '1.12.2'] && MinecraftManager\Versions::builds('forge', '1.12.2') === ['14.23.5.2864', '14.23.5.2860'], 'Forge 1.12.2 only with builds that are safe');
+    Illuminate\Support\Facades\Cache::forget('mm:versions:'.hash('sha256', $maven));
     $needs = new ReflectionMethod(MinecraftManager\Operations::class, 'needsBackup');
     check($needs->invoke(null, ['runtime'=>[]]) && !$needs->invoke(null, ['runtime'=>[], 'first'=>true]), 'only the first installation needs no backup');
     $purpur->delete();

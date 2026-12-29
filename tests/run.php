@@ -148,6 +148,11 @@ $nested = array_combine(array_map(fn ($name) => "Pack 1.0/$name", array_keys($en
 check(LoaderPack::serverPack($index, $nested, 'neoforge')['files']['mods/a.jar'] === ['entry'=>'Pack 1.0/mods/a.jar', 'size'=>5], 'server pack in its own folder');
 check(array_keys(LoaderPack::serverPack($index, ['mods/a.jar'=>5], 'neoforge')['files']) === ['mods/a.jar'], 'server pack with mods only');
 rejects(fn () => LoaderPack::serverPack($index, $entries, 'forge'), 'server pack for another loader');
+foreach (['14.23.5.2847' => '14.23.5.2860', '14.23.5.2860' => '14.23.5.2860', '14.23.5.2864' => '14.23.5.2864'] as $wanted => $build) {
+    $classic = ['minecraft'=>['version'=>'1.12.2', 'modLoaders'=>[['id'=>"forge-$wanted", 'primary'=>true]]]];
+    check(LoaderPack::serverPack($classic, $entries, 'forge')['build'] === $build, "Forge 1.12.2 pack made for $wanted");
+}
+check(Versions::safe('1.16.5', '36.2.0') === '36.2.0', 'other Forge versions keep their build');
 rejects(fn () => LoaderPack::serverPack($index, ['config/a.toml'=>7, 'start.sh'=>9], 'neoforge'), 'server pack without mods');
 rejects(fn () => LoaderPack::serverPack($index + ['files'=>array_fill(0, 200, ['projectID'=>1])], $entries, 'neoforge'), 'server pack that loads its mods itself');
 rejects(fn () => LoaderPack::serverPack($index, ['mods/a.jar'=>5, 'mods/../server.jar'=>5], 'neoforge'), 'server pack path refused');
